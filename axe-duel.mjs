@@ -1,5 +1,6 @@
 // axe-core sweep of the whole Duel flow, both themes:
-// setup -> privacy gate -> turn -> round result -> match over.
+// Tap mode:   setup -> privacy gate -> tap turn.
+// Guess mode: setup -> privacy gate -> guess turn -> round result -> match over.
 // Usage: start a server (pnpm dev or pnpm build && pnpm start), then
 //   node axe-duel.mjs [baseUrl]        (default http://localhost:3000)
 import { chromium } from '@playwright/test'
@@ -8,7 +9,8 @@ import { readFileSync } from 'fs'
 
 const BASE_URL = process.argv[2] ?? 'http://localhost:3000'
 const THEMES = ['dark', 'light']
-// A guess at the far end of the range from P1's default makes every round decisive.
+// P2 guesses the far end of the range, which usually beats P1's default and
+// ends the match; a tied round just costs another loop, bounded by this cap.
 const MAX_ROUNDS = 20
 
 // axe-core is not a direct dependency; it arrives with eslint-config-next via
@@ -51,7 +53,7 @@ async function playTurn(page, player, guessToEnd) {
 
 const browser = await chromium.launch()
 let total = 0
-for (const theme of THEMES) {
+async function openDuel(theme) {
   const ctx = await browser.newContext()
   // next-themes ignores prefers-color-scheme here (enableSystem={false}), so the
   // theme must be seeded through its storage key, not colorScheme.
@@ -60,8 +62,24 @@ for (const theme of THEMES) {
   await page.goto(BASE_URL, { waitUntil: 'networkidle' })
   const htmlClass = await page.evaluate(() => document.documentElement.className)
   if (!htmlClass.split(/\s+/).includes(theme)) throw new Error(`theme ${theme} not applied`)
-
   await page.getByRole('tab', { name: 'Duel' }).click()
+  return { ctx, page }
+}
+
+// Tap mode first, so the tap-turn screen stays guarded.
+for (const theme of THEMES) {
+  const { ctx, page } = await openDuel(theme)
+  await page.getByRole('button', { name: /tap the bpm/i }).click()
+  await page.getByRole('button', { name: /start match/i }).click()
+  total += await runAxe(page, `tap: privacy gate (${theme})`)
+  await page.getByRole('button', { name: /ready/i }).click()
+  await page.getByRole('button', { name: /^tap$/i }).waitFor()
+  total += await runAxe(page, `tap turn (${theme})`)
+  await ctx.close()
+}
+
+for (const theme of THEMES) {
+  const { ctx, page } = await openDuel(theme)
   total += await runAxe(page, `setup (${theme})`)
 
   await page.getByRole('button', { name: /guess the bpm/i }).click()
