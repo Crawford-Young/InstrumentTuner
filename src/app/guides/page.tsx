@@ -43,9 +43,7 @@ export default function GuidesHubPage() {
 
         return (
           <section key={category} className="mt-10">
-            <h2 className="text-xl font-semibold text-foreground">
-              {CATEGORY_LABELS[category]}
-            </h2>
+            <h2 className="text-xl font-semibold text-foreground">{CATEGORY_LABELS[category]}</h2>
             <div className="mt-4 space-y-3">
               {guides.map((guide) => (
                 <Link

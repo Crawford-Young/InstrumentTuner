@@ -1,6 +1,11 @@
 import {
-  MIN_TARGET_BPM, MAX_TARGET_BPM, MAX_DISTANCE, STARTING_HP,
-  type DuelPlayer, type PlayerIndex, type RoundResult,
+  MIN_TARGET_BPM,
+  MAX_TARGET_BPM,
+  MAX_DISTANCE,
+  STARTING_HP,
+  type DuelPlayer,
+  type PlayerIndex,
+  type RoundResult,
 } from './types'
 
 export function randomTarget(rng: () => number = Math.random): number {
@@ -36,8 +41,16 @@ export function resolveRound(input: ResolveInput): ResolveOutput {
     return {
       players,
       result: {
-        target, p1Answer, p2Answer, p1Distance, p2Distance,
-        winner: null, gap: 0, multiplier: 0, damage: 0, defeated: false,
+        target,
+        p1Answer,
+        p2Answer,
+        p1Distance,
+        p2Distance,
+        winner: null,
+        gap: 0,
+        multiplier: 0,
+        damage: 0,
+        defeated: false,
       },
     }
   }
@@ -71,8 +84,16 @@ export function resolveRound(input: ResolveInput): ResolveOutput {
   return {
     players: newPlayers,
     result: {
-      target, p1Answer, p2Answer, p1Distance, p2Distance,
-      winner, gap, multiplier: winnerPlayer.multiplier, damage, defeated: loserHp === 0,
+      target,
+      p1Answer,
+      p2Answer,
+      p1Distance,
+      p2Distance,
+      winner,
+      gap,
+      multiplier: winnerPlayer.multiplier,
+      damage,
+      defeated: loserHp === 0,
     },
   }
 }
