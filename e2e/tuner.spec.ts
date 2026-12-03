@@ -49,7 +49,7 @@ test.describe('Metronome tab', () => {
       'data-state',
       'active',
     )
-    await expect(page.getByText('BPM')).toBeVisible()
+    await expect(page.getByText('BPM', { exact: true })).toBeVisible()
   })
 
   test('default BPM is 120', async ({ page }) => {
