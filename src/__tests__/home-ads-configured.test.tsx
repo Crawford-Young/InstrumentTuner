@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 
 import Home from '@/app/page'
+import { ADSENSE_PUBLISHER_ID } from '@/lib/adsense'
 
 // next/script injects after hydration; render a marker so a mounted loader is visible.
 vi.mock('next/script', () => ({
@@ -18,7 +19,7 @@ afterEach(() => {
 // e2e runs with the ad env unset.
 describe('homepage with ads configured', () => {
   it('serves no ad unit and no AdSense loader', () => {
-    vi.stubEnv('NEXT_PUBLIC_ADSENSE_CLIENT', 'ca-pub-4628379278051632')
+    vi.stubEnv('NEXT_PUBLIC_ADSENSE_CLIENT', ADSENSE_PUBLISHER_ID)
     vi.stubEnv('NEXT_PUBLIC_ADSENSE_SLOT', '1234567890')
     const { container } = render(<Home />)
     expect(container.querySelector('ins.adsbygoogle')).toBeNull()
