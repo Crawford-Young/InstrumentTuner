@@ -16,7 +16,10 @@ describe('TunerGauge', () => {
 
   it('shows "no signal" in aria-label when cents is null', () => {
     render(<TunerGauge cents={null} />)
-    expect(screen.getByRole('img')).toHaveAttribute('aria-label', expect.stringContaining('no signal'))
+    expect(screen.getByRole('img')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('no signal'),
+    )
   })
 
   it('shows cents value in aria-label when provided', () => {

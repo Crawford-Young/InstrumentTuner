@@ -19,11 +19,7 @@ export function StringSelector({
   const activeIndex = lockedIndex ?? autoDetectedIndex
 
   return (
-    <div
-      role="group"
-      aria-label="String selector"
-      className="flex flex-wrap justify-center gap-2"
-    >
+    <div role="group" aria-label="String selector" className="flex flex-wrap justify-center gap-2">
       {strings.map((string, i) => {
         const isActive = activeIndex === i
         const isLocked = lockedIndex === i

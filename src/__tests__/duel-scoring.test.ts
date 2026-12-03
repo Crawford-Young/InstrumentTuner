@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  randomTarget, clampDistance, initialPlayer, resolveRound,
-} from '@/lib/duel/scoring'
+import { randomTarget, clampDistance, initialPlayer, resolveRound } from '@/lib/duel/scoring'
 import { MIN_TARGET_BPM, MAX_TARGET_BPM, STARTING_HP, type DuelPlayer } from '@/lib/duel/types'
 
 const pair = (): readonly [DuelPlayer, DuelPlayer] => [initialPlayer(), initialPlayer()]
@@ -40,7 +38,10 @@ describe('initialPlayer', () => {
 describe('resolveRound', () => {
   it('closer answer wins; loser takes (gap * x1) on first win', () => {
     const { players, result } = resolveRound({
-      target: 120, p1Answer: 120, p2Answer: 140, players: pair(),
+      target: 120,
+      p1Answer: 120,
+      p2Answer: 140,
+      players: pair(),
     })
     expect(result.winner).toBe(0)
     expect(result.damage).toBe(20)
@@ -56,7 +57,10 @@ describe('resolveRound', () => {
 
   it('player 2 can win', () => {
     const { players, result } = resolveRound({
-      target: 100, p1Answer: 130, p2Answer: 105, players: pair(),
+      target: 100,
+      p1Answer: 130,
+      p2Answer: 105,
+      players: pair(),
     })
     expect(result.winner).toBe(1)
     expect(result.damage).toBe(25)
@@ -66,7 +70,10 @@ describe('resolveRound', () => {
 
   it('tie is a wash: no damage, no win/multiplier change', () => {
     const { players, result } = resolveRound({
-      target: 120, p1Answer: 110, p2Answer: 130, players: pair(),
+      target: 120,
+      p1Answer: 110,
+      p2Answer: 130,
+      players: pair(),
     })
     expect(result.winner).toBeNull()
     expect(result.damage).toBe(0)
@@ -82,7 +89,10 @@ describe('resolveRound', () => {
       { hp: STARTING_HP, wins: 0, multiplier: 1 },
     ]
     const { players, result } = resolveRound({
-      target: 120, p1Answer: 120, p2Answer: 130, players: start,
+      target: 120,
+      p1Answer: 120,
+      p2Answer: 130,
+      players: start,
     })
     expect(result.damage).toBe(30)
     expect(result.gap).toBe(10)
@@ -97,7 +107,10 @@ describe('resolveRound', () => {
       { hp: 10, wins: 0, multiplier: 1 },
     ]
     const { players, result } = resolveRound({
-      target: 40, p1Answer: 40, p2Answer: 200, players: start,
+      target: 40,
+      p1Answer: 40,
+      p2Answer: 200,
+      players: start,
     })
     expect(players[1].hp).toBe(0)
     expect(result.defeated).toBe(true)
@@ -109,7 +122,10 @@ describe('resolveRound', () => {
       { hp: 10, wins: 0, multiplier: 1 },
     ]
     const { players, result } = resolveRound({
-      target: 120, p1Answer: 120, p2Answer: 150, players: start,
+      target: 120,
+      p1Answer: 120,
+      p2Answer: 150,
+      players: start,
     })
     expect(players[1].hp).toBe(0)
     expect(result.defeated).toBe(true)

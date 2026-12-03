@@ -17,8 +17,12 @@ export function DuelReveal({ result, onNext }: DuelRevealProps) {
       </p>
 
       <div className="flex w-full justify-between font-mono text-sm tabular-nums">
-        <span>P1 {result.p1Answer} · off {result.p1Distance}</span>
-        <span>P2 {result.p2Answer} · off {result.p2Distance}</span>
+        <span>
+          P1 {result.p1Answer} · off {result.p1Distance}
+        </span>
+        <span>
+          P2 {result.p2Answer} · off {result.p2Distance}
+        </span>
       </div>
 
       {winnerLabel ? (

@@ -49,10 +49,7 @@ export const INSTRUMENTS: readonly Instrument[] = [
   },
 ]
 
-export function detectClosestString(
-  frequency: number,
-  instrument: Instrument,
-): StringTuning {
+export function detectClosestString(frequency: number, instrument: Instrument): StringTuning {
   return instrument.strings.reduce((closest, string) =>
     Math.abs(string.frequency - frequency) < Math.abs(closest.frequency - frequency)
       ? string

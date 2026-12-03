@@ -37,10 +37,10 @@ export default function PrivacyPage() {
           <p>This site collects very little.</p>
           <ul className="mt-3 list-disc space-y-3 pl-5">
             <li>
-              <strong className="text-foreground">Server logs.</strong> The hosting provider (Vercel)
-              records standard request data — IP address, user agent, requested path, timestamp — for
-              security and reliability. These logs are retained by Vercel under their own policy and
-              are not used to build a profile of you.
+              <strong className="text-foreground">Server logs.</strong> The hosting provider
+              (Vercel) records standard request data — IP address, user agent, requested path,
+              timestamp — for security and reliability. These logs are retained by Vercel under
+              their own policy and are not used to build a profile of you.
             </li>
             <li>
               <strong className="text-foreground">Analytics.</strong> Aggregate page-view counts via
@@ -51,8 +51,8 @@ export default function PrivacyPage() {
               <strong className="text-foreground">Microphone.</strong> The tuner needs microphone
               access to detect pitch. The audio is analysed entirely in your browser and is{' '}
               <strong className="text-foreground">never transmitted</strong> — it does not reach any
-              server, is not recorded, and is not stored. Access is requested only when you start the
-              tuner and ends when you leave the page.
+              server, is not recorded, and is not stored. Access is requested only when you start
+              the tuner and ends when you leave the page.
             </li>
           </ul>
         </section>
@@ -119,7 +119,8 @@ export default function PrivacyPage() {
           </ul>
           <p className="mt-3">
             You can block or delete cookies through your browser settings. Blocking advertising
-            cookies does not prevent you from using the tuner; you will simply see less relevant ads.
+            cookies does not prevent you from using the tuner; you will simply see less relevant
+            ads.
           </p>
         </section>
 
@@ -146,8 +147,8 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-3 text-xl font-semibold text-foreground">Your rights under CCPA</h2>
           <p>
-            If you are a California resident, you have the right to know what personal information is
-            collected and to request its deletion.
+            If you are a California resident, you have the right to know what personal information
+            is collected and to request its deletion.
           </p>
           <p className="mt-3">
             Personal information is not sold, and never has been. To make a request, email{' '}

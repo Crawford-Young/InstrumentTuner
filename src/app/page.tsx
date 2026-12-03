@@ -48,20 +48,14 @@ export default function Home() {
   const autoDetectedString =
     detectedFreq !== null ? detectClosestString(detectedFreq, selectedInstrument) : null
   const autoDetectedIndex =
-    autoDetectedString !== null
-      ? selectedInstrument.strings.indexOf(autoDetectedString)
-      : null
+    autoDetectedString !== null ? selectedInstrument.strings.indexOf(autoDetectedString) : null
 
   const activeString =
-    lockedStringIndex !== null
-      ? selectedInstrument.strings[lockedStringIndex]
-      : autoDetectedString
+    lockedStringIndex !== null ? selectedInstrument.strings[lockedStringIndex] : autoDetectedString
 
   const rawCents = activeString !== null ? centsDeviation(activeString.frequency) : null
   const clampedCents =
-    rawCents !== null
-      ? Math.max(-MAX_NEEDLE_CENTS, Math.min(MAX_NEEDLE_CENTS, rawCents))
-      : null
+    rawCents !== null ? Math.max(-MAX_NEEDLE_CENTS, Math.min(MAX_NEEDLE_CENTS, rawCents)) : null
 
   const tuneStatus = getTuneStatus(rawCents)
 
@@ -84,11 +78,7 @@ export default function Home() {
         }}
       />
 
-      <Tabs
-        value={mode}
-        onValueChange={(v) => setMode(v as Mode)}
-        className="flex flex-1 flex-col"
-      >
+      <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="flex flex-1 flex-col">
         {/* Pill nav — spans full header width, no max-w constraint */}
         <div className="sticky top-0 z-10 border-b border-border/40 bg-background/80 px-4 py-3 backdrop-blur-sm">
           <div className="flex items-center gap-3">
@@ -98,11 +88,7 @@ export default function Home() {
               fills its parent and flex-1 on triggers distributes space evenly.
               The wrapper's flex-1 (not w-full) leaves room for the Guides link.
             */}
-            <TabsList
-              variant="pills"
-              className="flex-1"
-              style={{ display: 'flex' }}
-            >
+            <TabsList variant="pills" className="flex-1" style={{ display: 'flex' }}>
               <TabsTrigger value="tuner" variant="pills" className={triggerCls}>
                 Tuner
               </TabsTrigger>
@@ -277,9 +263,7 @@ export default function Home() {
           <div className="flex min-h-[calc(100vh-57px)] flex-col items-center justify-center px-6 py-8">
             <div className="flex w-full max-w-sm flex-col items-center gap-6">
               <div className="flex flex-col items-center gap-1">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                  Metronome
-                </h1>
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">Metronome</h1>
                 <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
                   Precision · Real-time
                 </p>

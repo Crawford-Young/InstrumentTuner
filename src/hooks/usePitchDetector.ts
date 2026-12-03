@@ -5,7 +5,7 @@ import { findClosestNote, centDeviation, detectPitchYIN } from '@/lib/pitch'
 
 const SAMPLE_RATE = 44100
 const HISTORY_SIZE = 7
-const JUMP_RESET_CENTS = 800  // ~8 semitones — new note, not tuning error
+const JUMP_RESET_CENTS = 800 // ~8 semitones — new note, not tuning error
 
 export interface PitchDetectorResult {
   readonly detectedFreq: number | null
@@ -19,9 +19,7 @@ function getMedian(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)]
 }
 
-export function usePitchDetector(
-  timeDomainData: Float32Array | null,
-): PitchDetectorResult {
+export function usePitchDetector(timeDomainData: Float32Array | null): PitchDetectorResult {
   const historyRef = useRef<(number | null)[]>([])
   const prevValidFreqRef = useRef<number | null>(null)
 
