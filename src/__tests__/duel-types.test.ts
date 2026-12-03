@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
-  MIN_TARGET_BPM, MAX_TARGET_BPM, BPM_RANGE, STARTING_HP, MAX_DISTANCE,
+  MIN_TARGET_BPM,
+  MAX_TARGET_BPM,
+  BPM_RANGE,
+  STARTING_HP,
+  MAX_DISTANCE,
 } from '@/lib/duel/types'
 
 describe('duel constants', () => {

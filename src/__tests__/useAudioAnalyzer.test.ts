@@ -14,13 +14,17 @@ describe('useAudioAnalyzer', () => {
 
   it('sets isRunning true after start()', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(result.current.isRunning).toBe(true)
   })
 
   it('calls getUserMedia with raw audio constraints (no browser DSP)', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       video: false,
@@ -29,21 +33,29 @@ describe('useAudioAnalyzer', () => {
 
   it('creates AudioContext with 44100 sample rate', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(AudioContext).toHaveBeenCalledWith({ sampleRate: 44100 })
   })
 
   it('creates AnalyserNode and sets fftSize', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(mockAudioContext.createAnalyser).toHaveBeenCalled()
   })
 
   it('sets error to permission-denied when getUserMedia throws NotAllowedError', async () => {
     const notAllowed = new DOMException('Denied', 'NotAllowedError')
-    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(notAllowed)
+    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      notAllowed,
+    )
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(result.current.error).toBe('permission-denied')
     expect(result.current.isRunning).toBe(false)
   })
@@ -53,14 +65,20 @@ describe('useAudioAnalyzer', () => {
       new Error('Some error'),
     )
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(result.current.error).toBe('suspended')
   })
 
   it('sets isRunning false, frequencyData null, and timeDomainData null after stop()', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
-    act(() => { result.current.stop() })
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => {
+      result.current.stop()
+    })
     expect(result.current.isRunning).toBe(false)
     expect(result.current.frequencyData).toBeNull()
     expect(result.current.timeDomainData).toBeNull()
@@ -68,44 +86,72 @@ describe('useAudioAnalyzer', () => {
 
   it('stops all tracks on stop()', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
-    act(() => { result.current.stop() })
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => {
+      result.current.stop()
+    })
     const track = mockMediaStream.getTracks()[0]
     expect(track.stop).toHaveBeenCalled()
   })
 
   it('closes AudioContext on stop()', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
-    act(() => { result.current.stop() })
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => {
+      result.current.stop()
+    })
     expect(mockAudioContext.close).toHaveBeenCalled()
   })
 
   it('guards against double-start: second start() returns early', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
-    const callsBefore = (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mock.calls.length
+    await act(async () => {
+      await result.current.start()
+    })
+    const callsBefore = (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mock.calls
+      .length
     // Calling start again while already running should return early
-    await act(async () => { await result.current.start() })
-    const callsAfter = (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mock.calls.length
+    await act(async () => {
+      await result.current.start()
+    })
+    const callsAfter = (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mock.calls
+      .length
     // Second start() should return early without calling getUserMedia again
     expect(callsAfter).toBe(callsBefore)
     expect(result.current.isRunning).toBe(true)
     // Verify that calling start a third time also doesn't call getUserMedia
-    await act(async () => { await result.current.start() })
-    expect((navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mock.calls.length).toBe(callsBefore)
+    await act(async () => {
+      await result.current.start()
+    })
+    expect(
+      (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mock.calls.length,
+    ).toBe(callsBefore)
   })
 
   it('clears error on subsequent start()', async () => {
     const notAllowed = new DOMException('Denied', 'NotAllowedError')
-    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(notAllowed)
+    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      notAllowed,
+    )
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(result.current.error).toBe('permission-denied')
     // Stop first to clear the context ref, then subsequent start clears error
-    act(() => { result.current.stop() })
-    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockMediaStream)
-    await act(async () => { await result.current.start() })
+    act(() => {
+      result.current.stop()
+    })
+    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      mockMediaStream,
+    )
+    await act(async () => {
+      await result.current.start()
+    })
     expect(result.current.error).toBeNull()
   })
 
@@ -113,7 +159,9 @@ describe('useAudioAnalyzer', () => {
     const originalState = mockAudioContext.state
     ;(mockAudioContext as { state: AudioContextState }).state = 'suspended'
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(mockAudioContext.resume).toHaveBeenCalled()
     ;(mockAudioContext as { state: AudioContextState }).state = originalState
   })
@@ -121,13 +169,20 @@ describe('useAudioAnalyzer', () => {
   it('loop fills frequencyData and timeDomainData when refs are populated', async () => {
     let capturedCallback: FrameRequestCallback | null = null
     ;(global.requestAnimationFrame as ReturnType<typeof vi.fn>).mockImplementationOnce(
-      (cb: FrameRequestCallback) => { capturedCallback = cb; return 1 },
+      (cb: FrameRequestCallback) => {
+        capturedCallback = cb
+        return 1
+      },
     )
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     // Invoke the loop once with a stub rAF that doesn't recurse
     ;(global.requestAnimationFrame as ReturnType<typeof vi.fn>).mockImplementationOnce(() => 2)
-    act(() => { capturedCallback?.(0) })
+    act(() => {
+      capturedCallback?.(0)
+    })
     expect(result.current.frequencyData).not.toBeNull()
     expect(result.current.timeDomainData).not.toBeNull()
   })
@@ -136,15 +191,24 @@ describe('useAudioAnalyzer', () => {
     // Capture the loop callback on the first rAF call
     let capturedCallback: FrameRequestCallback | null = null
     ;(global.requestAnimationFrame as ReturnType<typeof vi.fn>).mockImplementationOnce(
-      (cb: FrameRequestCallback) => { capturedCallback = cb; return 1 },
+      (cb: FrameRequestCallback) => {
+        capturedCallback = cb
+        return 1
+      },
     )
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     // Stop clears refs, then invoke the captured callback — it should hit the early return
-    act(() => { result.current.stop() })
+    act(() => {
+      result.current.stop()
+    })
     // capturedCallback is the loop function; calling it with null refs should be a no-op
     ;(global.requestAnimationFrame as ReturnType<typeof vi.fn>).mockImplementationOnce(() => 2)
-    act(() => { capturedCallback?.(0) })
+    act(() => {
+      capturedCallback?.(0)
+    })
     // After the early return the state should remain null (no setFrequencyData/setTimeDomainData call)
     expect(result.current.frequencyData).toBeNull()
     expect(result.current.timeDomainData).toBeNull()
@@ -152,7 +216,9 @@ describe('useAudioAnalyzer', () => {
 
   it('visibilitychange hides tab: cancels rAF when rafRef is set', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     const callsBefore = (global.cancelAnimationFrame as ReturnType<typeof vi.fn>).mock.calls.length
     act(() => {
       Object.defineProperty(document, 'hidden', { value: true, writable: true, configurable: true })
@@ -165,12 +231,17 @@ describe('useAudioAnalyzer', () => {
 
   it('visibilitychange hides tab: skips cancelAnimationFrame when rafRef is null', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     // Stop first so rafRef becomes null
-    act(() => { result.current.stop() })
+    act(() => {
+      result.current.stop()
+    })
     vi.clearAllMocks()
-    ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>)
-      .mockResolvedValue(mockMediaStream)
+    ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValue(
+      mockMediaStream,
+    )
     // Trigger hide with rafRef already null — cancelAnimationFrame should NOT be called
     act(() => {
       Object.defineProperty(document, 'hidden', { value: true, writable: true, configurable: true })
@@ -182,18 +253,25 @@ describe('useAudioAnalyzer', () => {
 
   it('visibilitychange shows tab: schedules rAF when isRunning', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     // First simulate hide to clear rafRef
     act(() => {
       Object.defineProperty(document, 'hidden', { value: true, writable: true, configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
     })
     vi.clearAllMocks()
-    ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>)
-      .mockResolvedValue(mockMediaStream)
+    ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValue(
+      mockMediaStream,
+    )
     // Now simulate show while isRunning is true
     act(() => {
-      Object.defineProperty(document, 'hidden', { value: false, writable: true, configurable: true })
+      Object.defineProperty(document, 'hidden', {
+        value: false,
+        writable: true,
+        configurable: true,
+      })
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(global.requestAnimationFrame).toHaveBeenCalled()
@@ -204,10 +282,15 @@ describe('useAudioAnalyzer', () => {
     // isRunning is false by default; showing tab should be a no-op
     renderHook(() => useAudioAnalyzer())
     vi.clearAllMocks()
-    ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>)
-      .mockResolvedValue(mockMediaStream)
+    ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValue(
+      mockMediaStream,
+    )
     act(() => {
-      Object.defineProperty(document, 'hidden', { value: false, writable: true, configurable: true })
+      Object.defineProperty(document, 'hidden', {
+        value: false,
+        writable: true,
+        configurable: true,
+      })
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(global.requestAnimationFrame).not.toHaveBeenCalled()
@@ -218,7 +301,9 @@ describe('useAudioAnalyzer', () => {
       throw new Error('AudioContext failed')
     })
     const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => { await result.current.start() })
+    await act(async () => {
+      await result.current.start()
+    })
     expect(result.current.error).toBe('suspended')
     const track = mockMediaStream.getTracks()[0]
     expect(track.stop).toHaveBeenCalled()

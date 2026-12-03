@@ -15,9 +15,12 @@ async function getAxeSource() {
 async function runAxe(page, label) {
   const src = await getAxeSource()
   await page.addScriptTag({ content: src })
-  const results = await page.evaluate(async () => await window.axe.run(document, {
-    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
-  }))
+  const results = await page.evaluate(
+    async () =>
+      await window.axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      }),
+  )
   const v = results.violations
   console.log(`\n=== ${label}: ${v.length} violations ===`)
   for (const item of v) {

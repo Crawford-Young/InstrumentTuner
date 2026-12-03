@@ -28,7 +28,7 @@ GitHub issues, via plain `gh`.
 ## Definition of Done
 
 - [ ] Vitest at this repo's own `vitest.config.ts` thresholds, all four metrics
-- [ ] Playwright E2E green · TypeScript zero errors · ESLint clean
+- [ ] Playwright E2E green · TypeScript zero errors · ESLint + Prettier clean (`pnpm format:check`)
 - [ ] Lighthouse 100×4 (dark + light) against a production build; documented deviations carry, don't re-litigate. Attribute a low score before treating it as task scope — rerun on an untouched route.
 - [ ] axe zero violations in BOTH themes — per-surface jest-axe AND one browser-axe sweep per new/reshaped route (component-level green is not page-level green)
 - [ ] Manual hands-on pass for interactive UI — drive the real feature in a browser
@@ -61,7 +61,6 @@ GitHub issues, via plain `gh`.
 2. `readonly` on immutable properties
 3. Explicit return types on exported functions
 4. No magic numbers — named constants for literals used in logic
-
 
 ## Gates in practice
 

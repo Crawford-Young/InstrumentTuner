@@ -63,9 +63,7 @@ export function TunerGauge({ cents }: TunerGaugeProps) {
     <svg
       viewBox="0 0 280 175"
       aria-label={
-        cents !== null
-          ? `Tuner gauge: ${cents.toFixed(0)} cents`
-          : 'Tuner gauge: no signal'
+        cents !== null ? `Tuner gauge: ${cents.toFixed(0)} cents` : 'Tuner gauge: no signal'
       }
       role="img"
       className="w-full max-w-[260px]"

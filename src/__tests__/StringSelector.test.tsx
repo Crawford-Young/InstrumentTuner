@@ -40,12 +40,7 @@ describe('StringSelector', () => {
 
   it('locked string has aria-pressed true', () => {
     render(
-      <StringSelector
-        strings={strings}
-        autoDetectedIndex={0}
-        lockedIndex={0}
-        onSelect={vi.fn()}
-      />,
+      <StringSelector strings={strings} autoDetectedIndex={0} lockedIndex={0} onSelect={vi.fn()} />,
     )
     const e2 = screen.getByRole('button', { name: /E2/i })
     expect(e2).toHaveAttribute('aria-pressed', 'true')
@@ -96,12 +91,7 @@ describe('StringSelector', () => {
 
   it('locked string takes priority over auto-detected for active highlight', () => {
     render(
-      <StringSelector
-        strings={strings}
-        autoDetectedIndex={0}
-        lockedIndex={1}
-        onSelect={vi.fn()}
-      />,
+      <StringSelector strings={strings} autoDetectedIndex={0} lockedIndex={1} onSelect={vi.fn()} />,
     )
     const a2 = screen.getByRole('button', { name: /A2/i })
     const e2 = screen.getByRole('button', { name: /E2/i })
