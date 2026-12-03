@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { findClosestNote, centDeviation, detectPitchYIN, CONCERT_PITCH, ALL_NOTES } from '@/lib/pitch'
+import {
+  findClosestNote,
+  centDeviation,
+  detectPitchYIN,
+  CONCERT_PITCH,
+  ALL_NOTES,
+} from '@/lib/pitch'
 
 const SAMPLE_RATE = 44100
 
@@ -163,8 +169,9 @@ describe('detectPitchYIN', () => {
     // fundamental tau≈100 has lower CMNDF and should win via octave correction.
     const buf = new Float32Array(8192)
     for (let i = 0; i < buf.length; i++) {
-      buf[i] = 0.05 * Math.sin(2 * Math.PI * 440 * i / SAMPLE_RATE)   // weak fundamental
-             + 0.8  * Math.sin(2 * Math.PI * 880 * i / SAMPLE_RATE)   // dominant 2nd partial
+      buf[i] =
+        0.05 * Math.sin((2 * Math.PI * 440 * i) / SAMPLE_RATE) + // weak fundamental
+        0.8 * Math.sin((2 * Math.PI * 880 * i) / SAMPLE_RATE) // dominant 2nd partial
     }
     const freq = detectPitchYIN(buf, SAMPLE_RATE)
     // Should detect the fundamental (440 Hz), not the 2nd partial (880 Hz)
@@ -172,4 +179,3 @@ describe('detectPitchYIN', () => {
     expect(freq!).toBeCloseTo(440, 0)
   })
 })
-

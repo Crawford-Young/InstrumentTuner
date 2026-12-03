@@ -15,7 +15,9 @@ interface MockCtx {
 
 function makeMockCtx(): MockCtx {
   return {
-    get currentTime() { return mockCurrentTime },
+    get currentTime() {
+      return mockCurrentTime
+    },
     state: 'running' as AudioContextState,
     destination: {},
     resume: vi.fn().mockResolvedValue(undefined),
@@ -38,7 +40,12 @@ beforeEach(() => {
   vi.useFakeTimers()
   mockCurrentTime = 0
   mockCtx = makeMockCtx()
-  vi.stubGlobal('AudioContext', vi.fn().mockImplementation(function() { return mockCtx }))
+  vi.stubGlobal(
+    'AudioContext',
+    vi.fn().mockImplementation(function () {
+      return mockCtx
+    }),
+  )
 })
 
 afterEach(() => {
@@ -57,40 +64,54 @@ describe('useMetronome', () => {
 
   it('setBpm clamps to [40, 240]', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.setBpm(10) })
+    act(() => {
+      result.current.setBpm(10)
+    })
     expect(result.current.bpm).toBe(40)
-    act(() => { result.current.setBpm(999) })
+    act(() => {
+      result.current.setBpm(999)
+    })
     expect(result.current.bpm).toBe(240)
   })
 
   it('setBpm rounds to integer', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.setBpm(132.7) })
+    act(() => {
+      result.current.setBpm(132.7)
+    })
     expect(result.current.bpm).toBe(133)
   })
 
   it('setBpm accepts valid value', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.setBpm(90) })
+    act(() => {
+      result.current.setBpm(90)
+    })
     expect(result.current.bpm).toBe(90)
   })
 
   it('setBeatsPerMeasure updates state', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.setBeatsPerMeasure(3) })
+    act(() => {
+      result.current.setBeatsPerMeasure(3)
+    })
     expect(result.current.beatsPerMeasure).toBe(3)
   })
 
   it('start sets isPlaying true and creates AudioContext', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.start() })
+    act(() => {
+      result.current.start()
+    })
     expect(result.current.isPlaying).toBe(true)
     expect(AudioContext).toHaveBeenCalled()
   })
 
   it('start schedules at least one click immediately', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.start() })
+    act(() => {
+      result.current.start()
+    })
     expect(mockCtx.createOscillator).toHaveBeenCalled()
     expect(mockCtx.createGain).toHaveBeenCalled()
   })
@@ -98,37 +119,55 @@ describe('useMetronome', () => {
   it('start resumes suspended AudioContext', () => {
     mockCtx.state = 'suspended' as AudioContextState
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.start() })
+    act(() => {
+      result.current.start()
+    })
     expect(mockCtx.resume).toHaveBeenCalled()
   })
 
   it('stop sets isPlaying false and resets currentBeat', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.start() })
-    act(() => { result.current.stop() })
+    act(() => {
+      result.current.start()
+    })
+    act(() => {
+      result.current.stop()
+    })
     expect(result.current.isPlaying).toBe(false)
     expect(result.current.currentBeat).toBe(0)
   })
 
   it('stop before start does not throw', () => {
     const { result } = renderHook(() => useMetronome())
-    expect(() => { act(() => { result.current.stop() }) }).not.toThrow()
+    expect(() => {
+      act(() => {
+        result.current.stop()
+      })
+    }).not.toThrow()
   })
 
   it('stop clears the scheduler timeout', () => {
     const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.start() })
-    act(() => { result.current.stop() })
+    act(() => {
+      result.current.start()
+    })
+    act(() => {
+      result.current.stop()
+    })
     expect(clearTimeoutSpy).toHaveBeenCalled()
   })
 
   it('scheduler reschedules itself after lookahead interval', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.start() })
+    act(() => {
+      result.current.start()
+    })
     const callsBefore = mockCtx.createOscillator.mock.calls.length
     mockCurrentTime = 0.45
-    act(() => { vi.advanceTimersByTime(25) })
+    act(() => {
+      vi.advanceTimersByTime(25)
+    })
     expect(mockCtx.createOscillator.mock.calls.length).toBeGreaterThan(callsBefore)
   })
 
@@ -193,9 +232,13 @@ describe('useMetronome', () => {
 
   it('start reuses existing AudioContext on second call', () => {
     const { result } = renderHook(() => useMetronome())
-    act(() => { result.current.start() })
+    act(() => {
+      result.current.start()
+    })
     const callCount = (AudioContext as ReturnType<typeof vi.fn>).mock.calls.length
-    act(() => { result.current.start() })
+    act(() => {
+      result.current.start()
+    })
     expect((AudioContext as ReturnType<typeof vi.fn>).mock.calls.length).toBe(callCount)
   })
 
