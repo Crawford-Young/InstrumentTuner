@@ -16,4 +16,10 @@ lint:
 build:
   pnpm build
 
-check: typecheck lint test
+format:
+  pnpm format
+
+format-check:
+  pnpm format:check
+
+check: format-check typecheck lint test

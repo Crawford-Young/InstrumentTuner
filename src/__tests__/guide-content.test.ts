@@ -17,9 +17,7 @@ describe('countWords', () => {
   })
 
   it('ignores code fences and jsx tags', () => {
-    expect(
-      countWords('one\n```\nnot counted\n```\n<GuideAdSlot wordCount={5} />\ntwo'),
-    ).toBe(2)
+    expect(countWords('one\n```\nnot counted\n```\n<GuideAdSlot wordCount={5} />\ntwo')).toBe(2)
   })
 })
 

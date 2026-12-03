@@ -27,8 +27,12 @@ export function DuelVictory({ winner, rounds, result, onRematch, onExit }: DuelV
           Final round · Target {result.target}
         </p>
         <div className="flex w-full justify-between font-mono text-sm tabular-nums">
-          <span>P1 {result.p1Answer} · off {result.p1Distance}</span>
-          <span>P2 {result.p2Answer} · off {result.p2Distance}</span>
+          <span>
+            P1 {result.p1Answer} · off {result.p1Distance}
+          </span>
+          <span>
+            P2 {result.p2Answer} · off {result.p2Distance}
+          </span>
         </div>
         <p className="font-mono text-sm tabular-nums text-muted-foreground">
           {result.gap} gap × ×{result.multiplier} = {result.damage} damage

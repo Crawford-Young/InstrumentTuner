@@ -97,7 +97,7 @@ export function useMetronome(): MetronomeState {
 
   const tapTempo = useCallback(() => {
     const now = Date.now()
-    const taps = tapTimestampsRef.current.filter(t => now - t < TAP_TIMEOUT_MS)
+    const taps = tapTimestampsRef.current.filter((t) => now - t < TAP_TIMEOUT_MS)
     taps.push(now)
     if (taps.length > MAX_TAP_COUNT) taps.shift()
     tapTimestampsRef.current = taps
@@ -108,5 +108,15 @@ export function useMetronome(): MetronomeState {
     if (bpm !== null) setBpm(bpm)
   }, [setBpm])
 
-  return { isPlaying, bpm, beatsPerMeasure, currentBeat, setBpm, setBeatsPerMeasure, start, stop, tapTempo }
+  return {
+    isPlaying,
+    bpm,
+    beatsPerMeasure,
+    currentBeat,
+    setBpm,
+    setBeatsPerMeasure,
+    start,
+    stop,
+    tapTempo,
+  }
 }

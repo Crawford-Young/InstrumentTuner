@@ -18,7 +18,7 @@ describe('PrivacyPage', () => {
     render(<PrivacyPage />)
     expect(screen.getByRole('link', { name: /ads settings/i })).toHaveAttribute(
       'href',
-      'https://www.google.com/settings/ads'
+      'https://www.google.com/settings/ads',
     )
   })
 
@@ -26,7 +26,7 @@ describe('PrivacyPage', () => {
     render(<PrivacyPage />)
     expect(screen.getByRole('link', { name: /advertising policies/i })).toHaveAttribute(
       'href',
-      'https://policies.google.com/technologies/ads'
+      'https://policies.google.com/technologies/ads',
     )
   })
 
@@ -44,7 +44,7 @@ describe('PrivacyPage', () => {
   it('publishes a contact address', () => {
     render(<PrivacyPage />)
     expect(
-      screen.getAllByRole('link', { name: /hello@crawfordyoung\.dev/i }).length
+      screen.getAllByRole('link', { name: /hello@crawfordyoung\.dev/i }).length,
     ).toBeGreaterThan(0)
   })
 })

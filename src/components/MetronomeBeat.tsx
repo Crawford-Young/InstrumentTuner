@@ -18,10 +18,13 @@ export function MetronomeBeat({ currentBeat, beatsPerMeasure, isPlaying }: Metro
             aria-label={`Beat ${i + 1}${isAccent ? ' accent' : ''}`}
             className={[
               'h-4 w-4 rounded-full transition-all duration-75',
-              isActive && isAccent ? 'scale-125 bg-accent' :
-              isActive           ? 'scale-110 bg-foreground' :
-              isAccent           ? 'bg-accent/30' :
-                                   'bg-muted-foreground/20',
+              isActive && isAccent
+                ? 'scale-125 bg-accent'
+                : isActive
+                  ? 'scale-110 bg-foreground'
+                  : isAccent
+                    ? 'bg-accent/30'
+                    : 'bg-muted-foreground/20',
             ].join(' ')}
           />
         )

@@ -22,11 +22,23 @@ export function DuelPanel() {
     switch (state.phase) {
       case 'p1-turn':
         return (
-          <DuelTurn key={`p1-${state.roundNumber}`} player="P1" mode={state.mode} target={state.target} onSubmit={submit} />
+          <DuelTurn
+            key={`p1-${state.roundNumber}`}
+            player="P1"
+            mode={state.mode}
+            target={state.target}
+            onSubmit={submit}
+          />
         )
       case 'p2-turn':
         return (
-          <DuelTurn key={`p2-${state.roundNumber}`} player="P2" mode={state.mode} target={state.target} onSubmit={submit} />
+          <DuelTurn
+            key={`p2-${state.roundNumber}`}
+            player="P2"
+            mode={state.mode}
+            target={state.target}
+            onSubmit={submit}
+          />
         )
       case 'reveal':
         /* v8 ignore next */
