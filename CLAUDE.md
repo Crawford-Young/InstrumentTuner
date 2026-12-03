@@ -35,12 +35,17 @@ Production is still Vercel. `apphosting.yaml` prepares Firebase App Hosting (Clo
 
 ## Content-Security-Policy
 
-`src/lib/csp.ts` builds the policy, `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27), as an observation tool only. It has no `report-uri`/`report-to`, so violations show only in the console of whoever has devtools open; nothing is collected.
+`src/lib/csp.ts` builds the policy and `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27). It is an observation tool only: there is no `report-uri`/`report-to`, so violations appear only in the console of whoever has devtools open, and nothing is collected.
 
-**Enforcing is parked (2026-12, #36 closed as not planned).** Don't flip `CSP_HEADER_NAME` or grow the AdSense host list to get there:
+**Enforcing is parked (2026-12, #36 closed as not planned).** Don't flip `CSP_HEADER_NAME`, and don't grow the AdSense host list as a step towards it. Why:
 
-- Google's AdSense CSP guidance (https://support.google.com/adsense/answer/16283098 — read via search results; the page was unreachable from the sandbox) recommends a nonce-based strict policy (nonce + `'strict-dynamic'`) and warns against hand-maintained host allowlists, because the ad hosts change over time. An allowlist that enforces would eventually break ads silently.
-- A nonce policy needs per-request nonces, which makes every route dynamic in Next (`node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`: "you must use dynamic rendering to add nonces"). That loses the static prerender this site relies on (TTFB, Lighthouse 100). Next's experimental SRI keeps pages static but covers only file-based chunks, not the inline bootstrap, so it doesn't remove `'unsafe-inline'`. The guide's SRI example shows `script-src 'self'` with no `'unsafe-inline'`, but the 16.4 runtime contradicts it: `next/dist/server/app-render/required-scripts.js` adds `integrity` only to file scripts, and the inline flight scripts get a nonce or nothing.
-- The protection gained is small: the site has no free-text input, no forms, route handlers or server actions, and renders nothing user-supplied (its inputs are sliders, buttons and the microphone), and `script-src` already needs `'unsafe-inline'` for Next's inline bootstrap.
+- **Allowlists:** Google's AdSense CSP guidance (https://support.google.com/adsense/answer/16283098, read via search results; the page was unreachable from the sandbox) recommends a strict policy (nonce + `'strict-dynamic'`) and warns against hand-maintained host allowlists because ad hosts change. An enforcing allowlist would eventually break ads silently.
+- **Nonces:** they need per-request values, which forces dynamic rendering (`node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`: "you must use dynamic rendering to add nonces"). That gives up the static prerender this site relies on (TTFB, Lighthouse 100).
+- **Hashes/SRI:** Next 16.4's experimental SRI adds `integrity` only to file scripts (`next/dist/server/app-render/required-scripts.js`); the inline flight-data scripts get a nonce or nothing (`next/dist/server/app-render/use-flight-response.js`), and next-themes injects its own inline theme script. So `'unsafe-inline'` stays, even though the guide's SRI example shows `script-src 'self'` alone.
+- **Benefit:** small. Nothing here accepts free text or renders user-supplied content: the inputs are range sliders, buttons and the microphone, and the only route handlers are the static `robots.ts` and `sitemap.ts` (no forms, server actions or API routes).
 
-Revisit only if the site gains free-text input, forms, server endpoints or user-supplied content, or Next can hash its inline scripts at build time (a static-compatible strict CSP). Then go straight to a strict policy with `'strict-dynamic'`, not an allowlist: hash-based if Next can hash the inline scripts (keeps pages static), nonce-based only if the site has already gone dynamic for other reasons. Any new third-party origin still goes into `csp.ts` with a test.
+**When to revisit, and what to do:**
+
+- **Next can hash every inline script at build time** (flight data and next-themes included): adopt a hash-based strict policy with `'strict-dynamic'`. Pages stay static.
+- **The site gains free text, forms, server actions, API routes or user-supplied content:** that new risk is what justifies going dynamic for a nonce-based strict policy with `'strict-dynamic'`. Weigh it against losing static prerender (and Lighthouse 100) in the PR that adds the feature.
+- **In every case, never an enforcing host allowlist.** Any new third-party origin still goes into `csp.ts` with a test.
