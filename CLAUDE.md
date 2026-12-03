@@ -33,4 +33,12 @@ Production is still Vercel. `apphosting.yaml` prepares Firebase App Hosting (Clo
 
 ## Content-Security-Policy
 
-`src/lib/csp.ts` builds the policy, `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27). Flip `CSP_HEADER_NAME` to `Content-Security-Policy` only after production with live ads shows no CSP console reports on a guide page — AdSense hosts can't be verified locally (ads are env-gated off). Any new third-party origin goes into `csp.ts` with a test.
+`src/lib/csp.ts` builds the policy, `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27), as an observation tool only.
+
+**Enforcing is parked (2026-12, #36 closed as not planned).** Don't flip `CSP_HEADER_NAME` or grow the AdSense host list to get there:
+
+- Google's AdSense CSP guidance recommends a nonce-based strict policy (nonce + `'strict-dynamic'`) and warns against hand-maintained host allowlists, because the ad hosts change over time. An allowlist that enforces would eventually break ads silently.
+- A nonce policy needs per-request nonces, which makes every route dynamic in Next. That loses the static prerender this site relies on (TTFB, Lighthouse 100).
+- The protection gained is small: the site takes no user input and renders no user content, and `script-src` already needs `'unsafe-inline'` for Next's inline bootstrap.
+
+Revisit only if the site gains user input or user content, or Next ships static-compatible nonces. Then go straight to a nonce policy, not an allowlist. Any new third-party origin still goes into `csp.ts` with a test.
