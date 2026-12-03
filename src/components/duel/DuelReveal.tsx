@@ -2,6 +2,7 @@
 
 import { Button } from '@/lib/ui'
 import type { RoundResult } from '@/lib/duel/types'
+import { ACCENT_TEXT } from '@/lib/accent-text'
 
 export interface DuelRevealProps {
   readonly result: RoundResult
@@ -12,6 +13,8 @@ export function DuelReveal({ result, onNext }: DuelRevealProps) {
   const winnerLabel = result.winner === null ? null : result.winner === 0 ? 'P1' : 'P2'
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-5 text-center">
+      {/* No visible title on this screen; the heading names it for screen readers. */}
+      <h1 className="sr-only">Round result</h1>
       <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
         Target <span>{result.target}</span>
       </p>
@@ -27,7 +30,7 @@ export function DuelReveal({ result, onNext }: DuelRevealProps) {
 
       {winnerLabel ? (
         <div className="flex flex-col items-center gap-1">
-          <p className="text-lg font-semibold text-accent">{winnerLabel} wins</p>
+          <p className={`text-lg font-semibold ${ACCENT_TEXT}`}>{winnerLabel} wins</p>
           <p className="font-mono text-sm tabular-nums text-muted-foreground">
             {result.gap} gap × ×{result.multiplier} = {result.damage} damage
           </p>

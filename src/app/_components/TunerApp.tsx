@@ -10,6 +10,7 @@ import { StringSelector } from '@/components/StringSelector'
 import { MetronomeBeat } from '@/components/MetronomeBeat'
 import { DuelPanel } from '@/components/duel/DuelPanel'
 import { INSTRUMENTS, detectClosestString, type Instrument } from '@/lib/instruments'
+import { ACCENT_TEXT } from '@/lib/accent-text'
 import {
   Button,
   Tabs,
@@ -150,7 +151,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
               <p
                 className={`font-mono text-xl font-semibold tracking-widest ${
-                  tuneStatus === 'Tuned' ? 'text-accent' : 'text-foreground/70'
+                  tuneStatus === 'Tuned' ? ACCENT_TEXT : 'text-foreground/70'
                 }`}
               >
                 {tuneStatus ?? '—'}

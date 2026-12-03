@@ -38,7 +38,7 @@ export function DuelTurn({
   if (!revealed) {
     return (
       <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-        <p className="text-lg font-semibold text-foreground">{player}&apos;s turn</p>
+        <h1 className="text-lg font-semibold text-foreground">{player}&apos;s turn</h1>
         <p className="text-sm text-muted-foreground">
           Other player, look away. Press Ready when {player} is set.
         </p>
@@ -56,9 +56,9 @@ export function DuelTurn({
   if (mode === 'tap') {
     return (
       <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-        <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+        <h1 className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
           Tap this tempo
-        </p>
+        </h1>
         <p className="text-7xl font-bold tabular-nums tracking-tight text-foreground">{target}</p>
         <p className="font-mono text-xs text-muted-foreground">
           {tapTempo.tapCount}/{REQUIRED_TAPS} taps
@@ -77,9 +77,9 @@ export function DuelTurn({
   // guess mode
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-      <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+      <h1 className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
         Guess the tempo
-      </p>
+      </h1>
       <Button
         size="lg"
         disabled={replaysLeft <= 0}
