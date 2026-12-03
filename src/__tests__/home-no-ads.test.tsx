@@ -7,7 +7,7 @@ vi.mock('@/components/AdBanner', () => ({
 }))
 
 describe('tuner homepage', () => {
-  it('renders no ad unit — the intro is under the 500-word ad floor', () => {
+  it('never mounts an ad unit on the homepage', () => {
     const { queryByTestId } = render(<Home />)
     expect(queryByTestId('ad-banner')).toBeNull()
   })

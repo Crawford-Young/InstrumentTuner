@@ -30,9 +30,9 @@ export function HomeIntro(): React.ReactNode {
         Instrument Tuner listens through your microphone and shows how far each note sits from its
         target, measured in cents. Pick guitar, ukulele or Bb trumpet, play a note, and bring the
         needle into the green ±5-cent band. The Note Detector tab (Notes on phones) names the
-        nearest note to what it hears, with its frequency in hertz. The Metronome runs from 40 to
-        240 BPM in 2/4, 3/4 or 4/4, with tap tempo for matching a song. Duel is a two-player tempo
-        game on one device: tap a BPM you are shown, or guess one you hear.
+        nearest note and shows the frequency it hears in hertz. The Metronome runs from 40 to 240
+        BPM in 2/4, 3/4 or 4/4, with tap tempo for matching a song. Duel is a two-player tempo game
+        on one device: tap a BPM you are shown, or guess one you hear.
       </p>
       <p className="mt-3 leading-relaxed">
         The audio is analysed entirely in your browser. It is never recorded or sent to a server,
