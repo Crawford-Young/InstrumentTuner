@@ -11,9 +11,10 @@ export const INTRO_GUIDE_SLUGS: readonly string[] = [
 
 // Publisher prose under the tool, so a visitor (or a reviewer) landing on the
 // homepage sees what the site is. Every claim is checked against the app source:
-// instruments (src/lib/instruments.ts), the ±5-cent band (TunerGauge), the BPM
-// range (useMetronome), the Duel modes (DuelSetup), the microphone handling
-// (/privacy). Still under the 500-word ad floor: this page carries no ads.
+// instruments (src/lib/instruments.ts), the ±5-cent band (TunerGauge), nearest-
+// note detection (src/lib/pitch.ts, 65–2000 Hz), the BPM range (useMetronome)
+// and time signatures (page.tsx), the Duel modes (DuelSetup, one device), the
+// microphone handling (/privacy, useAudioAnalyzer). Still under the 500-word ad floor: this page carries no ads.
 export function HomeIntro(): React.ReactNode {
   const guides = INTRO_GUIDE_SLUGS.flatMap((slug) => GUIDES.filter((guide) => guide.slug === slug))
 
@@ -27,15 +28,15 @@ export function HomeIntro(): React.ReactNode {
       </h2>
       <p className="mt-3 leading-relaxed">
         Instrument Tuner listens through your microphone and shows how far each note sits from its
-        target, measured in cents. Pick guitar, ukulele or B♭ trumpet, play a note, and bring the
-        needle into the green ±5-cent band. The Note Detector tab names any pitch it hears, with its
-        frequency in hertz. The Metronome runs from 40 to 240 BPM in 2/4, 3/4 or 4/4, with tap tempo
-        for matching a song. Duel is a two-player tempo game: tap a BPM you are shown, or guess one
-        you hear.
+        target, measured in cents. Pick guitar, ukulele or Bb trumpet, play a note, and bring the
+        needle into the green ±5-cent band. The Note Detector tab (Notes on phones) names the
+        nearest note to what it hears, with its frequency in hertz. The Metronome runs from 40 to
+        240 BPM in 2/4, 3/4 or 4/4, with tap tempo for matching a song. Duel is a two-player tempo
+        game on one device: tap a BPM you are shown, or guess one you hear.
       </p>
       <p className="mt-3 leading-relaxed">
         The audio is analysed entirely in your browser. It is never recorded or sent to a server,
-        and the microphone is only requested when you press Start.
+        and the microphone is only requested after you press Start.
       </p>
       <h3 className="mt-6 text-sm font-semibold text-foreground">Start with a guide</h3>
       <ul className="mt-2 list-disc space-y-1 pl-5">
