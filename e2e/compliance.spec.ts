@@ -68,7 +68,8 @@ const CANONICAL_ROUTES: readonly string[] = ['/', '/guides', '/privacy', '/guide
 
 for (const route of CANONICAL_ROUTES) {
   test(`${route} declares its own canonical and og:url`, async ({ page }) => {
-    await page.goto(route)
+    const response = await page.goto(route)
+    expect(response?.status()).toBe(200)
     const expected = route === '/' ? SITE_URL : `${SITE_URL}${route}`
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', expected)
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', expected)
