@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
   },
 }
 
-const withMDX = createMDX({})
+// GFM tables (and strikethrough, task lists) in the guides. Named as a string so
+// Turbopack can load it: functions can't cross into Rust.
+const withMDX = createMDX({
+  options: { remarkPlugins: ['remark-gfm'] },
+})
 
 export default withMDX(nextConfig)
