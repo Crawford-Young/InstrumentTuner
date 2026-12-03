@@ -23,7 +23,8 @@ const nextConfig: NextConfig = {
 // GFM tables (and strikethrough, task lists) in the guides. Named as a string so
 // Turbopack can load it: functions can't cross into Rust.
 const withMDX = createMDX({
-  options: { remarkPlugins: ['remark-gfm'] },
+  // singleTilde off: guide prose writes "~440 Hz" for "about", which must not strike through.
+  options: { remarkPlugins: [['remark-gfm', { singleTilde: false }]] },
 })
 
 export default withMDX(nextConfig)
