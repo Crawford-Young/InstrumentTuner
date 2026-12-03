@@ -35,12 +35,12 @@ Production is still Vercel. `apphosting.yaml` prepares Firebase App Hosting (Clo
 
 ## Content-Security-Policy
 
-`src/lib/csp.ts` builds the policy, `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27), as an observation tool only.
+`src/lib/csp.ts` builds the policy, `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27), as an observation tool only. It has no `report-uri`/`report-to`, so violations show only in the console of whoever has devtools open; nothing is collected.
 
 **Enforcing is parked (2026-12, #36 closed as not planned).** Don't flip `CSP_HEADER_NAME` or grow the AdSense host list to get there:
 
-- Google's AdSense CSP guidance recommends a nonce-based strict policy (nonce + `'strict-dynamic'`) and warns against hand-maintained host allowlists, because the ad hosts change over time. An allowlist that enforces would eventually break ads silently.
-- A nonce policy needs per-request nonces, which makes every route dynamic in Next. That loses the static prerender this site relies on (TTFB, Lighthouse 100).
-- The protection gained is small: the site takes no user input and renders no user content, and `script-src` already needs `'unsafe-inline'` for Next's inline bootstrap.
+- Google's AdSense CSP guidance (https://support.google.com/adsense/answer/16283098 — read via search results; the page was unreachable from the sandbox) recommends a nonce-based strict policy (nonce + `'strict-dynamic'`) and warns against hand-maintained host allowlists, because the ad hosts change over time. An allowlist that enforces would eventually break ads silently.
+- A nonce policy needs per-request nonces, which makes every route dynamic in Next (`node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md`: "you must use dynamic rendering to add nonces"). That loses the static prerender this site relies on (TTFB, Lighthouse 100). Next's experimental SRI keeps pages static but covers only file-based chunks, not the inline bootstrap, so it doesn't remove `'unsafe-inline'`.
+- The protection gained is small: the site has no free-text input, no forms, route handlers or server actions, and renders nothing user-supplied (its inputs are sliders, buttons and the microphone), and `script-src` already needs `'unsafe-inline'` for Next's inline bootstrap.
 
-Revisit only if the site gains user input or user content, or Next ships static-compatible nonces. Then go straight to a nonce policy, not an allowlist. Any new third-party origin still goes into `csp.ts` with a test.
+Revisit only if the site gains free-text input, forms, server endpoints or user-supplied content, or Next can hash its inline scripts at build time (a static-compatible strict CSP). Then go straight to a nonce policy, not an allowlist. Any new third-party origin still goes into `csp.ts` with a test.

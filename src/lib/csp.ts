@@ -27,7 +27,7 @@ export interface CspOptions {
 export function buildCsp({ isDev }: CspOptions): string {
   const ads = ADSENSE_HOSTS.join(' ')
   // Next.js inlines bootstrap and theme scripts, so script-src needs
-  // 'unsafe-inline' until a nonce-based policy (out of scope for #27).
+  // 'unsafe-inline' (no nonces: they would force dynamic rendering; see #36).
   // React's dev build also needs eval for stack reconstruction.
   const scriptSrc = [
     "'self'",
