@@ -9,8 +9,8 @@ import { readFileSync } from 'fs'
 
 const BASE_URL = process.argv[2] ?? 'http://localhost:3000'
 const THEMES = ['dark', 'light']
-// P2 guesses the far end of the range, which usually beats P1's default and
-// ends the match; a tied round just costs another loop, bounded by this cap.
+// P2 guesses the far end of the range so rounds are rarely tied; a tie
+// (target 160) just costs another loop, and this cap bounds the loop.
 const MAX_ROUNDS = 20
 
 // axe-core is not a direct dependency; it arrives with eslint-config-next via
