@@ -9,6 +9,7 @@ import { TunerGauge } from '@/components/TunerGauge'
 import { StringSelector } from '@/components/StringSelector'
 import { MetronomeBeat } from '@/components/MetronomeBeat'
 import { DuelPanel } from '@/components/duel/DuelPanel'
+import { HomeIntro } from '@/components/HomeIntro'
 import { INSTRUMENTS, detectClosestString, type Instrument } from '@/lib/instruments'
 import {
   Button,
@@ -348,6 +349,7 @@ export default function Home() {
           </div>
         </TabsContent>
       </Tabs>
+      <HomeIntro />
       <footer className="border-t border-border px-6 py-6 text-center">
         <div className="flex items-center justify-center gap-4">
           <Link
