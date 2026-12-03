@@ -5,17 +5,27 @@ import { describe, expect, it } from 'vitest'
 import { ADSENSE_PUBLISHER_ID, adsenseLoaderSrc } from '@/lib/adsense'
 
 const SRC = join(process.cwd(), 'src')
+// Everything TypeScript (allowJs) and next.config (mdx pages) can load.
+const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|mdx)$/
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) return name === '__tests__' ? [] : sourceFiles(path)
-    return /\.(ts|tsx|mdx)$/.test(name) ? [path] : []
+    return SOURCE_FILE.test(name) ? [path] : []
   })
 }
 
-// Repo-relative paths of source files (ts, tsx and mdx, which next.config routes
-// as pages) outside __tests__ directories whose text matches `pattern`.
+// A static `from '...name'` or a dynamic import('...name'), with any quote style,
+// a template literal, or a leading /* webpack magic comment */.
+function importOf(name: string): RegExp {
+  return new RegExp(
+    `from\\s*['"\`][^'"\`]*${name}['"\`]|import\\(\\s*(?:/\\*[\\s\\S]*?\\*/\\s*)?['"\`][^'"\`]*${name}['"\`]`,
+  )
+}
+
+// Paths, relative to src/, of source files outside __tests__ directories whose
+// text matches `pattern`.
 function filesMatching(pattern: RegExp): string[] {
   return sourceFiles(SRC)
     .filter((file) => pattern.test(readFileSync(file, 'utf8')))
@@ -28,11 +38,13 @@ describe('AdSense placement', () => {
   it('only GuideAdSlot mounts the loader, and no app file references the ad script', () => {
     // Any import spelling, static or dynamic: '@/components/AdSenseLoader',
     // './AdSenseLoader', import('...AdSenseLoader') (next/dynamic) ...
-    expect(
-      filesMatching(/from ['"][^'"]*AdSenseLoader['"]|import\(\s*['"][^'"]*AdSenseLoader['"]/),
-    ).toEqual([join('components', 'GuideAdSlot.tsx')])
+    expect(filesMatching(importOf('AdSenseLoader'))).toEqual([
+      join('components', 'GuideAdSlot.tsx'),
+    ])
     // A second next/script wrapper could smuggle the loader into a layout.
-    expect(filesMatching(/['"]next\/script['"]/)).toEqual([join('components', 'AdSenseLoader.tsx')])
+    expect(filesMatching(importOf('next/script(?:\\.js)?'))).toEqual([
+      join('components', 'AdSenseLoader.tsx'),
+    ])
     for (const file of sourceFiles(join(SRC, 'app'))) {
       expect(readFileSync(file, 'utf8'), file).not.toMatch(/adsbygoogle|next\/script/)
     }
@@ -41,9 +53,16 @@ describe('AdSense placement', () => {
   // GuideAdSlot enforces the word floor, but only on the wordCount it is given:
   // mounted on the /guides hub with a literal count it would put ads on a link list.
   it('mounts GuideAdSlot only on the guide article route', () => {
-    expect(
-      filesMatching(/from ['"][^'"]*GuideAdSlot['"]|import\(\s*['"][^'"]*GuideAdSlot['"]/),
-    ).toEqual([join('app', 'guides', '[slug]', 'page.tsx')])
+    expect(filesMatching(importOf('GuideAdSlot'))).toEqual([
+      join('app', 'guides', '[slug]', 'page.tsx'),
+    ])
+  })
+
+  // AdBanner renders a unit whenever the env is set; only GuideAdSlot applies the
+  // word floor. After a soft navigation from a guide the loader is already in the
+  // document, so a stray AdBanner elsewhere could serve.
+  it('mounts AdBanner only through GuideAdSlot', () => {
+    expect(filesMatching(importOf('AdBanner'))).toEqual([join('components', 'GuideAdSlot.tsx')])
   })
 
   // A hand-rolled <script src={adsenseLoaderSrc(...)}> or a literal loader URL

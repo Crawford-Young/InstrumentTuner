@@ -4,9 +4,9 @@ A real-time, browser-based chromatic tuner and practice tool. Built with Next.js
 
 ## Modes
 
-The app is a four-tab single page (`src/app/page.tsx`):
+The app is a four-tab single page: `src/app/page.tsx` is a server wrapper that renders the client tool (`src/app/_components/TunerApp.tsx`) with the homepage intro below it:
 
-- **Tuner** — chromatic pitch detection against guitar/ukulele string targets, with a live needle gauge and auto string detection.
+- **Tuner** — chromatic pitch detection against guitar, ukulele and Bb trumpet targets, with a live needle gauge and auto string detection.
 - **Note Detector** — raw closest-note + frequency readout from the mic signal.
 - **Metronome** — BPM display, slider (40–240), tap tempo, selectable time signature (2/4, 3/4, 4/4), and a visual beat indicator.
 - **Duel** — local hot-seat PvP tempo game. Two players take turns matching or guessing a target tempo (tap or guess mode); a scoring engine awards damage with a streak multiplier, and a health-bar match runs to victory.
