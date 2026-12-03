@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 
+import { CSP_HEADER_NAME } from '@/lib/csp'
+
 // next.config.ts sets these on every route. The microphone grant is the one that
 // can silently break the product: without `microphone=(self)` the browser refuses
 // getUserMedia and the tuner never hears anything.
@@ -16,5 +18,6 @@ for (const route of ROUTES) {
     expect(headers['x-frame-options']).toBe('SAMEORIGIN')
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin')
     expect(headers['strict-transport-security']).toContain('max-age=63072000')
+    expect(headers[CSP_HEADER_NAME.toLowerCase()]).toContain("default-src 'self'")
   })
 }

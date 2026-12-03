@@ -44,3 +44,26 @@ test('the homepage header links to the guides hub', async ({ page }) => {
   await expect(page).toHaveURL(/\/guides$/)
   await expect(page.getByRole('heading', { name: 'Guides', level: 1 })).toBeVisible()
 })
+
+// GFM tables need remark-gfm; without it MDX renders them as pipe-text paragraphs.
+// Counts are written from the MDX sources: every table, and those keyed by string.
+interface GuideTables {
+  readonly slug: string
+  readonly tables: number
+  readonly stringTables: number
+}
+
+const GUIDE_TABLES: readonly GuideTables[] = [
+  { slug: 'dadgad-tuning', tables: 1, stringTables: 1 },
+  { slug: 'open-g-and-open-d-tuning', tables: 2, stringTables: 2 },
+  { slug: 'standard-tuning-reference', tables: 3, stringTables: 2 },
+]
+
+for (const { slug, tables, stringTables } of GUIDE_TABLES) {
+  test(`guide page "${slug}" renders its tuning tables as tables`, async ({ page }) => {
+    await page.goto(guidePath(slug))
+    await expect(page.getByRole('table')).toHaveCount(tables)
+    await expect(page.getByRole('columnheader', { name: 'String' })).toHaveCount(stringTables)
+    await expect(page.getByText('| String')).toHaveCount(0)
+  })
+}

@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { compile } from '@mdx-js/mdx'
+import remarkGfm from 'remark-gfm'
 import { GUIDES } from '@/lib/guides'
 import { countWords, MIN_GUIDE_WORDS, readGuideSource } from '@/lib/guide-content'
 
@@ -31,7 +32,10 @@ describe('guide content files', () => {
   it('every registry entry has a source file that compiles as MDX', async () => {
     for (const guide of GUIDES) {
       const source = readGuideSource(guide.slug)
-      await expect(compile(source)).resolves.toBeDefined()
+      // Same remark plugins as next.config.ts, so this parses what the build parses.
+      await expect(
+        compile(source, { remarkPlugins: [[remarkGfm, { singleTilde: false }]] }),
+      ).resolves.toBeDefined()
     }
   })
 
