@@ -46,3 +46,31 @@ test('canonical metadata advertises the production origin', async ({ page }) => 
   const ogUrl = await page.locator('meta[property="og:url"]').getAttribute('content')
   expect(ogUrl).toBe(SITE_URL)
 })
+
+// AdSense site verification must be in the server-rendered HTML, not injected by JS.
+test('every page serves the AdSense verification meta tag in raw HTML', async ({ request }) => {
+  for (const route of ['/', '/guides', '/privacy', '/guides/drop-d-tuning', '/no-such-page']) {
+    const html = await (await request.get(route)).text()
+    expect(html, route).toContain(
+      '<meta name="google-adsense-account" content="ca-pub-4628379278051632"/>',
+    )
+  }
+})
+
+test('a 404 serves no canonical or og:url of its own', async ({ page }) => {
+  const response = await page.goto('/definitely-not-a-real-page')
+  expect(response?.status()).toBe(404)
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0)
+  await expect(page.locator('meta[property="og:url"]')).toHaveCount(0)
+})
+
+const CANONICAL_ROUTES: readonly string[] = ['/', '/guides', '/privacy', '/guides/drop-d-tuning']
+
+for (const route of CANONICAL_ROUTES) {
+  test(`${route} declares its own canonical and og:url`, async ({ page }) => {
+    await page.goto(route)
+    const expected = route === '/' ? SITE_URL : `${SITE_URL}${route}`
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', expected)
+    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', expected)
+  })
+}

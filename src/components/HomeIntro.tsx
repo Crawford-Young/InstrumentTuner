@@ -13,8 +13,9 @@ export const INTRO_GUIDE_SLUGS: readonly string[] = [
 // homepage sees what the site is. Every claim is checked against the app source:
 // instruments (src/lib/instruments.ts), the ±5-cent band (TunerGauge), nearest-
 // note detection (src/lib/pitch.ts, 65–2000 Hz), the BPM range (useMetronome)
-// and time signatures (page.tsx), the Duel modes (DuelSetup, one device), the
-// microphone handling (/privacy, useAudioAnalyzer). Still under the 500-word ad floor: this page carries no ads.
+// and time signatures (src/app/_components/TunerApp.tsx), the Duel modes
+// (DuelSetup, one device), the microphone handling (/privacy, useAudioAnalyzer).
+// The homepage never carries ads, whatever this intro's length.
 export function HomeIntro(): React.ReactNode {
   const guides = INTRO_GUIDE_SLUGS.flatMap((slug) => GUIDES.filter((guide) => guide.slug === slug))
 

@@ -70,8 +70,11 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     setLockedStringIndex(null)
   }
 
-  // Trigger class shared across all three tabs
-  const triggerCls = 'flex-1 rounded-md px-1 text-sm font-medium transition-all sm:px-4'
+  // Trigger class shared across all four tabs
+  // Inactive pills sit on bg-muted, where the light muted-foreground token reads
+  // 4.39:1 (#40); zinc-600 clears AA. Dark keeps the token (6.9:1 on bg-muted).
+  const triggerCls =
+    'flex-1 rounded-md px-1 text-sm font-medium transition-all sm:px-4 data-[state=inactive]:text-zinc-600 dark:data-[state=inactive]:text-muted-foreground'
 
   return (
     <main className="relative flex min-h-screen flex-col bg-background">

@@ -4,6 +4,14 @@ import Link from 'next/link'
 export const metadata: Metadata = {
   title: 'Privacy Policy | Instrument Tuner',
   description: 'What music.crawfordyoung.dev collects, why, and what you can do about it.',
+  alternates: { canonical: '/privacy' },
+  openGraph: {
+    url: '/privacy',
+    title: 'Privacy Policy | Instrument Tuner',
+    description: 'What music.crawfordyoung.dev collects, why, and what you can do about it.',
+    siteName: 'Instrument Tuner',
+    type: 'website',
+  },
 }
 
 const EFFECTIVE_DATE = 'July 28, 2026'
