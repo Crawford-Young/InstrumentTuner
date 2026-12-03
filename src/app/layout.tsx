@@ -26,7 +26,8 @@ export const metadata: Metadata = {
   title: 'Instrument Tuner',
   description: 'Real-time chromatic instrument tuner',
   metadataBase: new URL(SITE_URL),
-  // Each route overrides this with its own path; the homepage keeps '/'.
+  // Each route overrides this with its own path; the homepage keeps '/', and
+  // not-found.tsx clears it so a 404 never points at the homepage.
   alternates: { canonical: '/' },
   // AdSense site verification, in the raw HTML of every page.
   other: { 'google-adsense-account': ADSENSE_PUBLISHER_ID },
