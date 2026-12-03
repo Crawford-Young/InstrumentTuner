@@ -28,3 +28,7 @@
 ## Hosting (GCP move)
 
 Production is still Vercel. `apphosting.yaml` prepares Firebase App Hosting (Cloud Run underneath): scale-to-zero, no env block. When the backend is created, put the two AdSense ids in `apphosting.production.yaml` or the production backend settings (availability BUILD + RUNTIME) so ads stay off everywhere else. `engines.node` is `>=22` because App Hosting supports Node 22+.
+
+## Content-Security-Policy
+
+`src/lib/csp.ts` builds the policy, `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27). Flip `CSP_HEADER_NAME` to `Content-Security-Policy` only after production with live ads shows no CSP console reports on a guide page — AdSense hosts can't be verified locally (ads are env-gated off). Any new third-party origin goes into `csp.ts` with a test.
