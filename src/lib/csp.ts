@@ -1,7 +1,7 @@
 // Content-Security-Policy for every route, shipped as Report-Only first (#27):
 // the AdSense loader and its ad iframes pull from a wide, shifting set of Google
-// hosts that can only be confirmed with live ads in production. Once the
-// production console is clean with ads on, the header name flips to enforcing.
+// hosts that can only be confirmed with live ads in production. Enforcing is
+// parked (#36): see CLAUDE.md "Content-Security-Policy" before changing this.
 
 // Hosts AdSense's loader, ad iframes, and ad-quality checks reach.
 export const ADSENSE_HOSTS: readonly string[] = [
