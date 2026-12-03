@@ -101,10 +101,7 @@ export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
     () => dispatch({ type: 'NEXT_ROUND', target: randomTarget(rng) }),
     [rng],
   )
-  const rematch = useCallback(
-    () => dispatch({ type: 'REMATCH', target: randomTarget(rng) }),
-    [rng],
-  )
+  const rematch = useCallback(() => dispatch({ type: 'REMATCH', target: randomTarget(rng) }), [rng])
 
   return { state, startMatch, submit, nextRound, rematch }
 }

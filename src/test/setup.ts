@@ -9,7 +9,9 @@ const mockConnect = vi.fn()
 
 export const mockAnalyserNode = {
   fftSize: 32768,
-  get frequencyBinCount() { return this.fftSize / 2 },
+  get frequencyBinCount() {
+    return this.fftSize / 2
+  },
   getFloatFrequencyData: mockGetFloatFrequencyData,
   getFloatTimeDomainData: mockGetFloatTimeDomainData,
   connect: mockConnect,
@@ -31,10 +33,18 @@ export const mockMediaStream = {
   getTracks: vi.fn(() => [mockTrack]),
 }
 
-vi.stubGlobal('AudioContext', vi.fn(function () { return mockAudioContext }))
+vi.stubGlobal(
+  'AudioContext',
+  vi.fn(function () {
+    return mockAudioContext
+  }),
+)
 // Intentionally non-invoking: the stub returns an ID but never calls the callback,
 // so the rAF loop body is not exercised in unit tests (isolation by design).
-vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
+vi.stubGlobal(
+  'requestAnimationFrame',
+  vi.fn(() => 1),
+)
 vi.stubGlobal('cancelAnimationFrame', vi.fn())
 
 Object.defineProperty(global.navigator, 'mediaDevices', {
@@ -46,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockGetFloatFrequencyData.mockImplementation((array: Float32Array) => array.fill(-100))
   mockGetFloatTimeDomainData.mockImplementation((array: Float32Array) => array.fill(0))
-  ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>)
-    .mockResolvedValue(mockMediaStream)
+  ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValue(
+    mockMediaStream,
+  )
 })

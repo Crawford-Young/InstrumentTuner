@@ -5,8 +5,16 @@ import { DuelReveal } from '@/components/duel/DuelReveal'
 import type { RoundResult } from '@/lib/duel/types'
 
 const result: RoundResult = {
-  target: 120, p1Answer: 120, p2Answer: 140,
-  p1Distance: 0, p2Distance: 20, winner: 0, gap: 20, multiplier: 1, damage: 20, defeated: false,
+  target: 120,
+  p1Answer: 120,
+  p2Answer: 140,
+  p1Distance: 0,
+  p2Distance: 20,
+  winner: 0,
+  gap: 20,
+  multiplier: 1,
+  damage: 20,
+  defeated: false,
 }
 
 describe('DuelReveal', () => {

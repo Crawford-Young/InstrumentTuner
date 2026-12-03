@@ -6,12 +6,17 @@ import { useTempoPlayback } from '@/hooks/useTempoPlayback'
 let mockCurrentTime = 0
 function makeMockCtx() {
   return {
-    get currentTime() { return mockCurrentTime },
+    get currentTime() {
+      return mockCurrentTime
+    },
     state: 'running' as AudioContextState,
     destination: {},
     resume: vi.fn().mockResolvedValue(undefined),
     createOscillator: vi.fn(() => ({
-      frequency: { value: 0 }, connect: vi.fn(), start: vi.fn(), stop: vi.fn(),
+      frequency: { value: 0 },
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
     })),
     createGain: vi.fn(() => ({
       gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
@@ -25,7 +30,12 @@ beforeEach(() => {
   vi.useFakeTimers()
   mockCurrentTime = 0
   mockCtx = makeMockCtx()
-  vi.stubGlobal('AudioContext', vi.fn().mockImplementation(function() { return mockCtx }))
+  vi.stubGlobal(
+    'AudioContext',
+    vi.fn().mockImplementation(function () {
+      return mockCtx
+    }),
+  )
 })
 afterEach(() => {
   vi.useRealTimers()

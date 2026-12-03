@@ -8,10 +8,7 @@ test.describe('InstrumentTuner', () => {
   })
 
   test('page loads with Tuner tab active', async ({ page }) => {
-    await expect(page.getByRole('tab', { name: 'Tuner' })).toHaveAttribute(
-      'data-state',
-      'active',
-    )
+    await expect(page.getByRole('tab', { name: 'Tuner' })).toHaveAttribute('data-state', 'active')
   })
 
   test('Start button is visible on load', async ({ page }) => {
@@ -81,12 +78,17 @@ test.describe('Metronome tab', () => {
   })
 
   test('4/4 is pressed by default', async ({ page }) => {
-    const btn = page.getByRole('group', { name: /beats per measure/i }).getByRole('button', { name: '4/4' })
+    const btn = page
+      .getByRole('group', { name: /beats per measure/i })
+      .getByRole('button', { name: '4/4' })
     await expect(btn).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('switching to 3/4 updates beat indicator to 3 dots', async ({ page }) => {
-    await page.getByRole('group', { name: /beats per measure/i }).getByRole('button', { name: '3/4' }).click()
+    await page
+      .getByRole('group', { name: /beats per measure/i })
+      .getByRole('button', { name: '3/4' })
+      .click()
     const beatGroup = page.getByRole('group', { name: /beat indicator/i })
     const dots = beatGroup.locator('[aria-label]')
     await expect(dots).toHaveCount(3)
@@ -114,7 +116,10 @@ test.describe('Metronome tab', () => {
   test('BPM slider change updates displayed BPM', async ({ page }) => {
     await page.evaluate(() => {
       const slider = document.querySelector('[aria-label="BPM slider"]') as HTMLInputElement
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        'value',
+      )!.set!
       setter.call(slider, '80')
       slider.dispatchEvent(new Event('input', { bubbles: true }))
     })

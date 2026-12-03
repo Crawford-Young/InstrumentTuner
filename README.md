@@ -26,15 +26,16 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `pnpm dev` | Dev server (Turbopack) |
-| `pnpm build` | Production build |
-| `pnpm start` | Serve the production build |
-| `pnpm test` | Vitest + coverage (100% gate) |
-| `pnpm e2e` | Playwright E2E (boots `pnpm dev` on port 3002) |
-| `pnpm lint` | ESLint |
-| `pnpm typecheck` | `tsc --noEmit` |
+| Command          | What it does                                   |
+| ---------------- | ---------------------------------------------- |
+| `pnpm dev`       | Dev server (Turbopack)                         |
+| `pnpm build`     | Production build                               |
+| `pnpm start`     | Serve the production build                     |
+| `pnpm test`      | Vitest + coverage (100% gate)                  |
+| `pnpm e2e`       | Playwright E2E (boots `pnpm dev` on port 3002) |
+| `pnpm lint`      | ESLint                                         |
+| `pnpm format`    | Prettier write (`format:check` gates CI)       |
+| `pnpm typecheck` | `tsc --noEmit`                                 |
 
 `node axe-duel.mjs` runs an axe-core accessibility sweep over the Duel flow in dark and light mode against a server on `:3000`.
 
@@ -52,14 +53,14 @@ Open [http://localhost:3000](http://localhost:3000).
 
 Ad support is fully env-gated: with no env vars set (dev, CI, tests, local Lighthouse) the app renders zero ad markup and loads zero ad scripts.
 
-| Var | What it is |
-|---|---|
-| `NEXT_PUBLIC_ADSENSE_CLIENT` | AdSense publisher id (`ca-pub-…`) |
-| `NEXT_PUBLIC_ADSENSE_SLOT` | Display ad-unit slot id for the bottom banner |
+| Var                          | What it is                                    |
+| ---------------------------- | --------------------------------------------- |
+| `NEXT_PUBLIC_ADSENSE_CLIENT` | AdSense publisher id (`ca-pub-…`)             |
+| `NEXT_PUBLIC_ADSENSE_SLOT`   | Display ad-unit slot id for the bottom banner |
 
 Both must be set for the banner (`src/components/AdBanner.tsx`) to render; the loader `<Script>` in `src/app/layout.tsx` requires the client id. `public/ads.txt` carries the live publisher id (`pub-4628379278051632`).
 
-**`AdBanner` mounts only on guide pages, through `GuideAdSlot`.** It was removed from the homepage in the adsense-w1 wave: the tuner page is a bare tool surface (28 visible words in production) with the loader live, which is exactly AdSense's *"Google-served ads on screens without publisher content"* policy violation and a contributing cause of the account rejection. The env gate is not a defense — a gated unit on a contentless page is still live in production. As of adsense-w2, `src/components/GuideAdSlot.tsx` renders `AdBanner` below a guide article only when the article's word count is ≥ `MIN_GUIDE_WORDS` (500) — the content floor makes "ad on a contentless page" structurally impossible. The homepage and the `/guides` hub never mount an ad unit: `src/__tests__/home-no-ads.test.tsx`, the `ins.adsbygoogle` assertions in `e2e/compliance.spec.ts` and `e2e/guides.spec.ts` fail if one appears.
+**`AdBanner` mounts only on guide pages, through `GuideAdSlot`.** It was removed from the homepage in the adsense-w1 wave: the tuner page is a bare tool surface (28 visible words in production) with the loader live, which is exactly AdSense's _"Google-served ads on screens without publisher content"_ policy violation and a contributing cause of the account rejection. The env gate is not a defense — a gated unit on a contentless page is still live in production. As of adsense-w2, `src/components/GuideAdSlot.tsx` renders `AdBanner` below a guide article only when the article's word count is ≥ `MIN_GUIDE_WORDS` (500) — the content floor makes "ad on a contentless page" structurally impossible. The homepage and the `/guides` hub never mount an ad unit: `src/__tests__/home-no-ads.test.tsx`, the `ins.adsbygoogle` assertions in `e2e/compliance.spec.ts` and `e2e/guides.spec.ts` fail if one appears.
 
 ### Go-live checklist
 
