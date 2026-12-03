@@ -32,10 +32,10 @@ test('unknown paths return a real 404 status', async ({ request }) => {
   expect((await request.get('/definitely-not-a-real-page')).status()).toBe(404)
 })
 
-test('the homepage renders no ad unit', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.locator('ins.adsbygoogle')).toHaveCount(0)
-})
+// No "homepage renders no ad unit" check here: e2e runs with the ad env unset,
+// where AdBanner renders nothing anyway, so it could never fail.
+// src/__tests__/home-ads-configured.test.tsx renders the homepage with ads
+// configured instead.
 
 // This host advertised no canonical origin at all before the openGraph block —
 // no metadataBase either. metadataBase alone would not have been enough: it only
