@@ -23,7 +23,9 @@
 
 ## CI
 
-`.github/workflows/ci.yml` runs lint, typecheck, unit tests (100% coverage) + `pnpm audit --audit-level=high`, then build and Playwright e2e. `next build` fetches Geist from Google Fonts, so it needs network access to `fonts.googleapis.com`.
+`.github/workflows/ci.yml` runs lint, typecheck, unit tests (100% coverage) + `pnpm audit --audit-level=high`, then build and Playwright e2e. `next build` fetches Geist from Google Fonts, so it needs network access to `fonts.googleapis.com`. CI runs Node 24 to match the Vercel project's production runtime (24.x); `engines.node >=22` resolves to the same major there.
+
+`e2e/microphone.spec.ts` feeds Chromium a generated 110 Hz sine as a fake mic (`--use-file-for-fake-audio-capture`) and asserts the tuner detects A2 — the behavioural guard for the `microphone=(self)` Permissions-Policy.
 
 ## Hosting (GCP move)
 
