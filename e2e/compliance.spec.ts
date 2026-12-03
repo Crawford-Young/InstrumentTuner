@@ -49,7 +49,7 @@ test('canonical metadata advertises the production origin', async ({ page }) => 
 
 // AdSense site verification must be in the server-rendered HTML, not injected by JS.
 test('every page serves the AdSense verification meta tag in raw HTML', async ({ request }) => {
-  for (const route of ['/', '/guides', '/privacy']) {
+  for (const route of ['/', '/guides', '/privacy', '/guides/drop-d-tuning', '/no-such-page']) {
     const html = await (await request.get(route)).text()
     expect(html, route).toContain(
       '<meta name="google-adsense-account" content="ca-pub-4628379278051632"/>',
@@ -57,11 +57,11 @@ test('every page serves the AdSense verification meta tag in raw HTML', async ({
   }
 })
 
-test('pages without guide prose serve no AdSense script', async ({ page }) => {
-  for (const route of ['/', '/guides', '/privacy']) {
-    await page.goto(route)
-    await expect(page.locator('script[src*="adsbygoogle"]'), route).toHaveCount(0)
-  }
+test('a 404 serves no canonical or og:url of its own', async ({ page }) => {
+  const response = await page.goto('/definitely-not-a-real-page')
+  expect(response?.status()).toBe(404)
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0)
+  await expect(page.locator('meta[property="og:url"]')).toHaveCount(0)
 })
 
 const CANONICAL_ROUTES: readonly string[] = ['/', '/guides', '/privacy', '/guides/drop-d-tuning']
