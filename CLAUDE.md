@@ -25,8 +25,14 @@
 
 ## CI
 
-`.github/workflows/ci.yml` runs lint, typecheck, unit tests (100% coverage) + `pnpm audit --audit-level=high`, then build and Playwright e2e. `next build` fetches Geist from Google Fonts, so it needs network access to `fonts.googleapis.com`.
+`.github/workflows/ci.yml` runs lint, typecheck, unit tests (100% coverage) + `pnpm audit --audit-level=high`, then build and Playwright e2e. `next build` fetches Geist from Google Fonts, so it needs network access to `fonts.googleapis.com`. CI runs Node 24 to match the Vercel project's production runtime (24.x); `engines.node >=22` resolves to the same major there.
+
+`e2e/microphone.spec.ts` feeds Chromium a generated 110 Hz sine as a fake mic (`--use-file-for-fake-audio-capture`) and asserts the tuner detects A2 — the behavioural guard for the `microphone=(self)` Permissions-Policy.
 
 ## Hosting (GCP move)
 
 Production is still Vercel. `apphosting.yaml` prepares Firebase App Hosting (Cloud Run underneath): scale-to-zero, no env block. When the backend is created, put the two AdSense ids in `apphosting.production.yaml` or the production backend settings (availability BUILD + RUNTIME) so ads stay off everywhere else. `engines.node` is `>=22` because App Hosting supports Node 22+.
+
+## Content-Security-Policy
+
+`src/lib/csp.ts` builds the policy, `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27). Flip `CSP_HEADER_NAME` to `Content-Security-Policy` only after production with live ads shows no CSP console reports on a guide page — AdSense hosts can't be verified locally (ads are env-gated off). Any new third-party origin goes into `csp.ts` with a test.
