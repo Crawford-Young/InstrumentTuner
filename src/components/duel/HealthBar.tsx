@@ -1,12 +1,14 @@
 'use client'
 
+import type { ReactElement } from 'react'
+
 export interface HealthBarProps {
   readonly label: string
   readonly hp: number
   readonly maxHp: number
 }
 
-export function HealthBar({ label, hp, maxHp }: HealthBarProps) {
+export function HealthBar({ label, hp, maxHp }: HealthBarProps): ReactElement {
   const percent = Math.max(0, Math.min(100, (hp / maxHp) * 100))
   return (
     <div className="flex w-full flex-col gap-1.5">

@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactElement } from 'react'
 import { Button } from '@/lib/ui'
 import type { RoundResult } from '@/lib/duel/types'
 import { ACCENT_TEXT } from '@/lib/accent-text'
@@ -9,7 +10,7 @@ export interface DuelRevealProps {
   readonly onNext: () => void
 }
 
-export function DuelReveal({ result, onNext }: DuelRevealProps) {
+export function DuelReveal({ result, onNext }: DuelRevealProps): ReactElement {
   const winnerLabel = result.winner === null ? null : result.winner === 0 ? 'P1' : 'P2'
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-5 text-center">

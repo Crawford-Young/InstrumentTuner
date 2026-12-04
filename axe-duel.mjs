@@ -1,6 +1,8 @@
 // axe-core sweep of the whole Duel flow, both themes:
-// Tap mode:   setup -> privacy gate -> tap turn.
+// Tap mode:   privacy gate -> tap turn (setup is scanned in the guess pass).
 // Guess mode: setup -> privacy gate -> guess turn -> round result -> match over.
+// Runs wcag2a/wcag2aa plus page-has-heading-one (a best-practice rule, so the
+// tags alone would miss a missing h1).
 // Usage: start a server (pnpm dev or pnpm build && pnpm start), then
 //   node axe-duel.mjs [baseUrl]        (default http://localhost:3000)
 import { chromium } from '@playwright/test'
@@ -28,7 +30,10 @@ async function runAxe(page, label) {
   const results = await page.evaluate(() =>
     window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } }),
   )
-  const v = results.violations
+  const headingResults = await page.evaluate(() =>
+    window.axe.run(document, { runOnly: { type: 'rule', values: ['page-has-heading-one'] } }),
+  )
+  const v = [...results.violations, ...headingResults.violations]
   console.log(`\n=== ${label}: ${v.length} violations ===`)
   for (const item of v) {
     console.log(`  [${item.impact}] ${item.id}: ${item.help} (${item.nodes.length} nodes)`)
