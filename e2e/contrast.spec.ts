@@ -40,9 +40,9 @@ const measureContrast = (els: Element[]): number[] => {
       [255, 255, 255],
     )
   }
-  return els.map((tab) => {
-    const fg = luminance(rgb(getComputedStyle(tab).color))
-    const bg = luminance(background(tab))
+  return els.map((el) => {
+    const fg = luminance(rgb(getComputedStyle(el).color))
+    const bg = luminance(background(el))
     return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
   })
 }
@@ -64,6 +64,11 @@ for (const theme of THEMES) {
 
 // The microphone-denied alert (#51): destructive Alert body text read 4.13:1 and
 // the Retry link 2.17:1 in light. The denial is forced via getUserMedia.
+// The alert itself colours with the library's `destructive-text` token
+// (@crawfordyoung/ui 0.36+). The local Tailwind config mirrors the library's
+// colours, so a token missing there silently drops the class and the alert
+// inherits the page foreground instead.
+const DESTRUCTIVE_TEXT = { light: 'rgb(185, 28, 28)', dark: 'rgb(220, 38, 38)' } as const
 for (const theme of THEMES) {
   test(`mic-denied alert text and Retry link meet AA contrast in the ${theme} theme`, async ({
     page,
@@ -77,33 +82,21 @@ for (const theme of THEMES) {
     await expect(page.locator('html')).toHaveClass(new RegExp(theme))
     await page.getByRole('button', { name: 'Start microphone' }).click()
 
-    const alert = page.getByRole('alert').filter({ hasText: 'Microphone access denied.' })
-    await expect(alert).toBeVisible()
-    const ratios = await alert.locator('p, button').evaluateAll(measureContrast)
-    expect(ratios).toHaveLength(2)
-    for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_TEXT)
-  })
-}
-
-// The shared destructive Alert colours itself with the `destructive-text` token
-// (@crawfordyoung/ui 0.36+). The local Tailwind config mirrors the library's
-// colours, so a token missing there silently drops the class and the alert
-// inherits the page foreground instead.
-const DESTRUCTIVE_TEXT = { light: 'rgb(185, 28, 28)', dark: 'rgb(220, 38, 38)' } as const
-for (const theme of THEMES) {
-  test(`mic-denied alert takes the destructive tone colour in the ${theme} theme`, async ({
-    page,
-  }) => {
-    await page.addInitScript((t) => {
-      localStorage.setItem('theme', t)
-      navigator.mediaDevices.getUserMedia = () =>
-        Promise.reject(new DOMException('denied', 'NotAllowedError'))
-    }, theme)
-    await page.goto('/')
-    await expect(page.locator('html')).toHaveClass(new RegExp(theme))
-    await page.getByRole('button', { name: 'Start microphone' }).click()
-
-    const alert = page.getByRole('alert').filter({ hasText: 'Microphone access denied.' })
-    await expect(alert).toHaveCSS('color', DESTRUCTIVE_TEXT[theme])
+    // The error is shared state, so the Note Detector tab renders its own copy
+    // of the alert (#55): measure both, and require Retry underlined at rest so
+    // it does not stand apart by hue alone (WCAG 1.4.1).
+    for (const tab of ['Tuner', 'Note Detector']) {
+      await page.getByRole('tab', { name: tab }).click()
+      const alert = page.getByRole('alert').filter({ hasText: 'Microphone access denied.' })
+      await expect(alert).toBeVisible()
+      await expect(alert).toHaveCSS('color', DESTRUCTIVE_TEXT[theme])
+      const ratios = await alert.locator('p, button').evaluateAll(measureContrast)
+      expect(ratios).toHaveLength(2)
+      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_TEXT)
+      await expect(alert.getByRole('button', { name: 'Retry' })).toHaveCSS(
+        'text-decoration-line',
+        'underline',
+      )
+    }
   })
 }

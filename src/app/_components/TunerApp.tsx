@@ -29,10 +29,12 @@ import {
 type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
 
 // Inline Retry link inside the destructive alert: strip the button box so it sits
-// in the sentence. Colour and AA contrast come from @crawfordyoung/ui (0.36+: the
-// tone alert lifts its description to foreground; link buttons use
-// accent-subtle-foreground in light), so #51's local colour overrides are gone.
-const ALERT_LINK = 'h-auto p-0'
+// in the sentence, and underline it at rest (#55): against the body it differs by
+// hue alone, which fails WCAG 1.4.1. Colour and AA contrast come from
+// @crawfordyoung/ui (0.36+: the tone alert lifts its description to foreground;
+// link buttons use accent-subtle-foreground in light), so #51's local colour
+// overrides are gone.
+const ALERT_LINK = 'h-auto p-0 underline'
 
 const MAX_NEEDLE_CENTS = 50
 const BEATS_OPTIONS = [2, 3, 4] as const
