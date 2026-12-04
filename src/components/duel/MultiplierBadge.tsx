@@ -1,12 +1,13 @@
 'use client'
 
+import type { ReactElement } from 'react'
 import { ACCENT_TEXT } from '@/lib/accent-text'
 
 export interface MultiplierBadgeProps {
   readonly multiplier: number
 }
 
-export function MultiplierBadge({ multiplier }: MultiplierBadgeProps) {
+export function MultiplierBadge({ multiplier }: MultiplierBadgeProps): ReactElement {
   const active = multiplier > 1
   return (
     <span

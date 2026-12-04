@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactElement } from 'react'
 import { useDuelMatch } from '@/hooks/useDuelMatch'
 import { STARTING_HP, type PlayerIndex } from '@/lib/duel/types'
 import { DuelSetup } from './DuelSetup'
@@ -8,7 +9,7 @@ import { DuelReveal } from './DuelReveal'
 import { DuelVictory } from './DuelVictory'
 import { DuelHud } from './DuelHud'
 
-export function DuelPanel() {
+export function DuelPanel(): ReactElement {
   const { state, startMatch, submit, nextRound, rematch } = useDuelMatch()
 
   if (state.phase === 'setup') {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Button } from '@/lib/ui'
 import type { DuelMode } from '@/lib/duel/types'
 
@@ -13,7 +13,7 @@ const MODES: ReadonlyArray<{ id: DuelMode; label: string; hint: string }> = [
   { id: 'guess', label: 'Guess the BPM', hint: 'Hear a tempo — guess the number.' },
 ]
 
-export function DuelSetup({ onStart }: DuelSetupProps) {
+export function DuelSetup({ onStart }: DuelSetupProps): ReactElement {
   const [mode, setMode] = useState<DuelMode>('tap')
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-6">

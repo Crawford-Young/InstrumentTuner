@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Button } from '@/lib/ui'
 import { useTapTempo, type UseTapTempoOptions, type TapTempo } from '@/hooks/useTapTempo'
 import { useTempoPlayback, type TempoPlayback } from '@/hooks/useTempoPlayback'
@@ -27,7 +27,7 @@ export function DuelTurn({
   onSubmit,
   useTapTempoImpl = useTapTempo,
   useTempoPlaybackImpl = useTempoPlayback,
-}: DuelTurnProps) {
+}: DuelTurnProps): ReactElement {
   const [revealed, setRevealed] = useState(false)
   const [guess, setGuess] = useState(DEFAULT_GUESS)
   const [replaysLeft, setReplaysLeft] = useState(MAX_REPLAYS + 1)
