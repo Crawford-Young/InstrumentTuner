@@ -40,9 +40,9 @@ const measureContrast = (els: Element[]): number[] => {
       [255, 255, 255],
     )
   }
-  return els.map((tab) => {
-    const fg = luminance(rgb(getComputedStyle(tab).color))
-    const bg = luminance(background(tab))
+  return els.map((el) => {
+    const fg = luminance(rgb(getComputedStyle(el).color))
+    const bg = luminance(background(el))
     return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
   })
 }
@@ -77,10 +77,20 @@ for (const theme of THEMES) {
     await expect(page.locator('html')).toHaveClass(new RegExp(theme))
     await page.getByRole('button', { name: 'Start microphone' }).click()
 
-    const alert = page.getByRole('alert').filter({ hasText: 'Microphone access denied.' })
-    await expect(alert).toBeVisible()
-    const ratios = await alert.locator('p, button').evaluateAll(measureContrast)
-    expect(ratios).toHaveLength(2)
-    for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_TEXT)
+    // The error is shared state, so the Note Detector tab renders its own copy
+    // of the alert (#55): measure both, and require Retry underlined at rest so
+    // it does not stand apart by hue alone (WCAG 1.4.1).
+    for (const tab of ['Tuner', 'Note Detector']) {
+      await page.getByRole('tab', { name: tab }).click()
+      const alert = page.getByRole('alert').filter({ hasText: 'Microphone access denied.' })
+      await expect(alert).toBeVisible()
+      const ratios = await alert.locator('p, button').evaluateAll(measureContrast)
+      expect(ratios).toHaveLength(2)
+      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_TEXT)
+      await expect(alert.getByRole('button', { name: 'Retry' })).toHaveCSS(
+        'text-decoration-line',
+        'underline',
+      )
+    }
   })
 }
