@@ -84,3 +84,26 @@ for (const theme of THEMES) {
     for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_TEXT)
   })
 }
+
+// The shared destructive Alert colours itself with the `destructive-text` token
+// (@crawfordyoung/ui 0.36+). The local Tailwind config mirrors the library's
+// colours, so a token missing there silently drops the class and the alert
+// inherits the page foreground instead.
+const DESTRUCTIVE_TEXT = { light: 'rgb(185, 28, 28)', dark: 'rgb(220, 38, 38)' } as const
+for (const theme of THEMES) {
+  test(`mic-denied alert takes the destructive tone colour in the ${theme} theme`, async ({
+    page,
+  }) => {
+    await page.addInitScript((t) => {
+      localStorage.setItem('theme', t)
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new DOMException('denied', 'NotAllowedError'))
+    }, theme)
+    await page.goto('/')
+    await expect(page.locator('html')).toHaveClass(new RegExp(theme))
+    await page.getByRole('button', { name: 'Start microphone' }).click()
+
+    const alert = page.getByRole('alert').filter({ hasText: 'Microphone access denied.' })
+    await expect(alert).toHaveCSS('color', DESTRUCTIVE_TEXT[theme])
+  })
+}

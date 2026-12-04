@@ -28,12 +28,11 @@ import {
 
 type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
 
-// Destructive-alert contrast (#51). The shared Alert tints the box with
-// bg-destructive/10, so the zinc-500 muted-foreground body read 4.13:1 and the
-// Retry link (text-primary) 2.17:1 in light. Light-only overrides (dark already
-// passes): zinc-600 body and red-700 link, both >= 4.5:1 on the tint.
-const ALERT_TEXT = 'text-zinc-600 dark:text-muted-foreground'
-const ALERT_LINK = 'h-auto p-0 text-red-700 dark:text-primary'
+// Inline Retry link inside the destructive alert: strip the button box so it sits
+// in the sentence. Colour and AA contrast come from @crawfordyoung/ui (0.36+: the
+// tone alert lifts its description to foreground; link buttons use
+// accent-subtle-foreground in light), so #51's local colour overrides are gone.
+const ALERT_LINK = 'h-auto p-0'
 
 const MAX_NEEDLE_CENTS = 50
 const BEATS_OPTIONS = [2, 3, 4] as const
@@ -185,7 +184,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
               {error && (
                 <Alert variant="destructive" className="w-full">
-                  <AlertDescription className={ALERT_TEXT}>
+                  <AlertDescription>
                     {error === 'permission-denied' && (
                       <>
                         Microphone access denied.{' '}
@@ -246,7 +245,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
               {error && (
                 <Alert variant="destructive" className="w-full">
-                  <AlertDescription className={ALERT_TEXT}>
+                  <AlertDescription>
                     {error === 'permission-denied' && (
                       <>
                         Microphone access denied.{' '}
