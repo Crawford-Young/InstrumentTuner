@@ -21,9 +21,9 @@ function sourceFiles(dir: string): string[] {
 // /* block */ or // line comments inside the call, and an optional file extension.
 const COMMENTS = '(?:\\s|/\\*[\\s\\S]*?\\*/|//[^\\n]*\\n)*'
 function importOf(name: string): RegExp {
-  const specifier = `['"\`][^'"\`]*${name}(?:\\.[cm]?[jt]sx?)?['"\`]`
+  const specifier = `['"\`][^'"\`]*${name}(?:/index)?(?:\\.[cm]?[jt]sx?)?['"\`]`
   return new RegExp(
-    `\\bfrom${COMMENTS}${specifier}|\\bimport${COMMENTS}${specifier}|\\b(?:import|require)\\(${COMMENTS}${specifier}`,
+    `\\bfrom${COMMENTS}${specifier}|\\bimport${COMMENTS}${specifier}|\\b(?:import|require)\\s*\\(${COMMENTS}${specifier}`,
   )
 }
 
@@ -45,6 +45,12 @@ describe('importOf', () => {
     'require()': `const { AdBanner } = require('@/components/AdBanner')`,
     'require() with comment': `require(/* x */ "./AdBanner")`,
     'side-effect import': `import '@/components/AdBanner'`,
+    'line comment before specifier in from': `import { AdBanner } from // why\n '@/components/AdBanner'`,
+    'line comment before specifier in require': `require(// why\n '@/components/AdBanner')`,
+    'whitespace before require paren': `require ('@/components/AdBanner')`,
+    'whitespace before import paren': `import ('@/components/AdBanner')`,
+    'directory index': `import { AdBanner } from './AdBanner/index'`,
+    'directory index with extension': `require('./AdBanner/index.tsx')`,
     '.tsx suffix': `import { AdBanner } from '@/components/AdBanner.tsx'`,
     '.js suffix in dynamic import': `import('./AdBanner.js')`,
     '.mjs suffix in require': `require('./AdBanner.mjs')`,
