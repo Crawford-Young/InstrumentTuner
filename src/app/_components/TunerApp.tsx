@@ -31,9 +31,11 @@ type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
 // Destructive-alert contrast (#51). The shared Alert tints the box with
 // bg-destructive/10, so the zinc-500 muted-foreground body read 4.13:1 and the
 // Retry link (text-primary) 2.17:1 in light. Light-only overrides (dark already
-// passes): zinc-600 body and red-700 link, both >= 4.5:1 on the tint.
+// passes): zinc-600 body and red-700 link, both >= 4.5:1 on the tint. The link
+// is underlined at rest (#55): against the body it differs by hue alone, which
+// fails WCAG 1.4.1.
 const ALERT_TEXT = 'text-zinc-600 dark:text-muted-foreground'
-const ALERT_LINK = 'h-auto p-0 text-red-700 dark:text-primary'
+const ALERT_LINK = 'h-auto p-0 text-red-700 underline dark:text-primary'
 
 const MAX_NEEDLE_CENTS = 50
 const BEATS_OPTIONS = [2, 3, 4] as const
