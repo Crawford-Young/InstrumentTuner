@@ -16,11 +16,14 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-// A static `from '...name'` or a dynamic import('...name'), with any quote style,
-// a template literal, or a leading /* webpack magic comment */.
+// Any way a module can be pulled in: `from '...name'`, a side-effect `import '...name'`,
+// import(...) or require(...), with any quote style, a template literal, leading
+// /* block */ or // line comments inside the call, and an optional file extension.
+const COMMENTS = '(?:\\s|/\\*[\\s\\S]*?\\*/|//[^\\n]*\\n)*'
 function importOf(name: string): RegExp {
+  const specifier = `['"\`][^'"\`]*${name}(?:\\.[cm]?[jt]sx?)?['"\`]`
   return new RegExp(
-    `from\\s*['"\`][^'"\`]*${name}['"\`]|import\\(\\s*(?:/\\*[\\s\\S]*?\\*/\\s*)?['"\`][^'"\`]*${name}['"\`]`,
+    `\\bfrom${COMMENTS}${specifier}|\\bimport${COMMENTS}${specifier}|\\b(?:import|require)\\(${COMMENTS}${specifier}`,
   )
 }
 
@@ -32,6 +35,37 @@ function filesMatching(pattern: RegExp): string[] {
     .map((file) => file.slice(SRC.length + 1))
 }
 
+describe('importOf', () => {
+  const FORMS: Record<string, string> = {
+    'static from': `import { AdBanner } from '@/components/AdBanner'`,
+    'dynamic import': `const A = dynamic(() => import('@/components/AdBanner'))`,
+    'template literal': 'import(`@/components/AdBanner`)',
+    'magic comment': `import(/* webpackChunkName: "ad" */ '@/components/AdBanner')`,
+    'line comment before specifier': `import(// why\n '@/components/AdBanner')`,
+    'require()': `const { AdBanner } = require('@/components/AdBanner')`,
+    'require() with comment': `require(/* x */ "./AdBanner")`,
+    'side-effect import': `import '@/components/AdBanner'`,
+    '.tsx suffix': `import { AdBanner } from '@/components/AdBanner.tsx'`,
+    '.js suffix in dynamic import': `import('./AdBanner.js')`,
+    '.mjs suffix in require': `require('./AdBanner.mjs')`,
+  }
+  for (const [label, source] of Object.entries(FORMS)) {
+    it(`matches ${label}`, () => {
+      expect(source).toMatch(importOf('AdBanner'))
+    })
+  }
+
+  it('matches require of next/script with and without .js', () => {
+    expect(`require('next/script')`).toMatch(importOf('next/script'))
+    expect(`require('next/script.js')`).toMatch(importOf('next/script'))
+  })
+
+  it('ignores other modules and bare mentions', () => {
+    expect(`import x from '@/components/AdBannerFoo'`).not.toMatch(importOf('AdBanner'))
+    expect(`// AdBanner is documented here`).not.toMatch(importOf('AdBanner'))
+  })
+})
+
 describe('AdSense placement', () => {
   // The 2026-07-28 rejection: the loader was live on a 28-word homepage. With
   // Auto ads on, the loader alone places ads, so it must never sit in a layout.
@@ -42,7 +76,7 @@ describe('AdSense placement', () => {
       join('components', 'GuideAdSlot.tsx'),
     ])
     // A second next/script wrapper could smuggle the loader into a layout.
-    expect(filesMatching(importOf('next/script(?:\\.js)?'))).toEqual([
+    expect(filesMatching(importOf('next/script'))).toEqual([
       join('components', 'AdSenseLoader.tsx'),
     ])
     for (const file of sourceFiles(join(SRC, 'app'))) {
