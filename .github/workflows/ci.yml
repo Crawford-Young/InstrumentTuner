@@ -56,6 +56,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
@@ -70,6 +73,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - run: pnpm install --frozen-lockfile
       - name: Install Playwright browsers
         run: pnpm exec playwright install chromium --with-deps
