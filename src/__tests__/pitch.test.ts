@@ -3,9 +3,11 @@ import {
   findClosestNote,
   centDeviation,
   detectPitchYIN,
+  samplesNeeded,
   CONCERT_PITCH,
   ALL_NOTES,
 } from '@/lib/pitch'
+import { BRASS, HUM, PLUCK, SINE, makeTone, semitonesFrom } from '@/test/signals'
 
 const SAMPLE_RATE = 44100
 
@@ -144,23 +146,21 @@ describe('detectPitchYIN', () => {
     expect(detectPitchYIN(makeSine(440, 8192, 0.001), SAMPLE_RATE)).toBeNull()
   })
 
-  it('prevFreq=null gives same result as no prevFreq argument', () => {
+  it('keeps no memory: the same buffer always reads the same', () => {
     const buf = makeSine(440, 8192)
-    const without = detectPitchYIN(buf, SAMPLE_RATE)
-    const withNull = detectPitchYIN(buf, SAMPLE_RATE, null)
-    expect(withNull).toBeCloseTo(without!, 1)
+    const first = detectPitchYIN(buf, SAMPLE_RATE)
+    const second = detectPitchYIN(buf, SAMPLE_RATE)
+    expect(second).toBeCloseTo(first!, 1)
   })
 
-  it('prevFreq=440 does not alter detection of clear A4 signal', () => {
-    const freq = detectPitchYIN(makeSine(440, 8192), SAMPLE_RATE, 440)
-    expect(freq).toBeCloseTo(440, 0)
+  it('reads a clear A4 right after another A4', () => {
+    detectPitchYIN(makeSine(440, 8192), SAMPLE_RATE)
+    expect(detectPitchYIN(makeSine(440, 8192), SAMPLE_RATE)).toBeCloseTo(440, 0)
   })
 
-  it('prevFreq continuity prefers sub-harmonic when quality is similar', () => {
-    // A4 sine has candidates at tau≈100 (440 Hz) and tau≈200 (220 Hz).
-    // With prevFreq=220, continuity tips the score toward 220 Hz.
-    const freq = detectPitchYIN(makeSine(440, 8192), SAMPLE_RATE, 220)
-    expect(freq).toBeCloseTo(220, 0)
+  it('reads a clear A4 as A4 right after an A3, not as its sub-harmonic', () => {
+    detectPitchYIN(makeSine(220, 8192), SAMPLE_RATE)
+    expect(detectPitchYIN(makeSine(440, 8192), SAMPLE_RATE)).toBeCloseTo(440, 0)
   })
 
   it('octave correction: prefers lower candidate when it is ≥2× better quality', () => {
@@ -177,5 +177,86 @@ describe('detectPitchYIN', () => {
     // Should detect the fundamental (440 Hz), not the 2nd partial (880 Hz)
     expect(freq).not.toBeNull()
     expect(freq!).toBeCloseTo(440, 0)
+  })
+})
+
+const STEADY_VOICES = [
+  // The inharmonic upper partials of a real string pull YIN slightly sharp.
+  { name: 'sine', voice: SINE, maxCents: 0.5 },
+  { name: 'brass', voice: BRASS, maxCents: 0.5 },
+  { name: 'pluck', voice: PLUCK, maxCents: 3.5 },
+]
+const STEADY_RATES = [
+  { sampleRate: 44100, bufferSize: 8192 },
+  { sampleRate: 48000, bufferSize: 8192 },
+  { sampleRate: 96000, bufferSize: 16384 },
+]
+const C2_HZ = 65.41
+const LOWEST_SEMITONE = 2 // D2 (drop D)
+const HIGHEST_SEMITONE = 45 // A5
+const DETUNINGS = [-0.45, 0, 0.2]
+
+describe('detectPitchYIN on steady tones', () => {
+  for (const { sampleRate, bufferSize } of STEADY_RATES) {
+    for (const { name, voice, maxCents } of STEADY_VOICES) {
+      it(`reads every ${name} note from D2 to A5 within ${maxCents} cents at ${sampleRate} Hz`, () => {
+        const wrong: string[] = []
+        for (let st = LOWEST_SEMITONE; st <= HIGHEST_SEMITONE; st++) {
+          for (const detune of DETUNINGS) {
+            const played = semitonesFrom(C2_HZ, st + detune)
+            const read = detectPitchYIN(makeTone(played, bufferSize, sampleRate, voice), sampleRate)
+            if (read === null || Math.abs(centDeviation(read, played)) > maxCents) {
+              wrong.push(`${played.toFixed(1)} read ${read?.toFixed(1)}`)
+            }
+          }
+        }
+        expect(wrong).toEqual([])
+      })
+    }
+  }
+
+  it('still reads a tone when the largest browser buffer is shorter than the usual window', () => {
+    const sampleRate = 384000
+    const read = detectPitchYIN(makeTone(110, 32768, sampleRate, PLUCK), sampleRate)
+    expect(Math.abs(centDeviation(read!, 110))).toBeLessThan(3.5)
+  })
+
+  it('gives no reading for white noise', () => {
+    let seed = 1
+    const noise = new Float32Array(8192).map(() => {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647 - 0.5
+    })
+    expect(detectPitchYIN(noise, SAMPLE_RATE)).toBeNull()
+  })
+
+  it.each([50, 60])('reads guitar and ukulele strings over %i Hz mains hum', (mains) => {
+    const strings = [82.41, 110, 146.83, 196, 246.94, 261.63, 329.63, 392, 440]
+    const hum = makeTone(mains, 8192, SAMPLE_RATE, HUM)
+    const humLevel = 0.1 // 20 dB below the note
+    const wrong = strings.flatMap((freq) => {
+      const note = makeTone(freq, 8192, SAMPLE_RATE, PLUCK)
+      const result = detectPitchYIN(
+        note.map((v, i) => v + humLevel * hum[i]),
+        SAMPLE_RATE,
+      )
+      const cents = result === null ? Infinity : Math.abs(centDeviation(result, freq))
+      return cents < 50 ? [] : [`${freq} read ${result?.toFixed(1)}`]
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it('gives no reading for a note below its range', () => {
+    expect(detectPitchYIN(makeTone(55, 8192, SAMPLE_RATE, SINE), SAMPLE_RATE)).toBeNull()
+    expect(detectPitchYIN(makeTone(61.74, 8192, SAMPLE_RATE, BRASS), SAMPLE_RATE)).toBeNull()
+  })
+})
+
+describe('samplesNeeded', () => {
+  it('covers the same stretch of time at every sample rate', () => {
+    const seconds = samplesNeeded(44100) / 44100
+    for (const rate of [48000, 96000, 192000]) {
+      expect(samplesNeeded(rate) / rate).toBeCloseTo(seconds, 3)
+    }
   })
 })

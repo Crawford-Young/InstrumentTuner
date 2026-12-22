@@ -25,8 +25,8 @@ import { TunerApp } from '@/app/_components/TunerApp'
 describe('TunerApp', () => {
   beforeEach(() => {
     mockAnalyzer = {
-      frequencyData: null,
       timeDomainData: null,
+      sampleRate: null,
       isRunning: false,
       error: null,
       start: vi.fn(),

@@ -3,8 +3,9 @@
 import { useMemo, useRef } from 'react'
 import { findClosestNote, centDeviation, detectPitchYIN } from '@/lib/pitch'
 
-const SAMPLE_RATE = 44100
-const HISTORY_SIZE = 7
+// Counted in buffers, which useAudioAnalyzer delivers 25-30 times a second. A median of 3
+// drops a single bad reading, and settles and clears as fast as 7 did at 60 a second.
+const HISTORY_SIZE = 3
 const JUMP_RESET_CENTS = 800 // ~8 semitones — new note, not tuning error
 
 export interface PitchDetectorResult {
@@ -19,9 +20,11 @@ function getMedian(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)]
 }
 
-export function usePitchDetector(timeDomainData: Float32Array | null): PitchDetectorResult {
+export function usePitchDetector(
+  timeDomainData: Float32Array | null,
+  sampleRate: number | null,
+): PitchDetectorResult {
   const historyRef = useRef<(number | null)[]>([])
-  const prevValidFreqRef = useRef<number | null>(null)
 
   return useMemo(() => {
     const empty: PitchDetectorResult = {
@@ -31,13 +34,12 @@ export function usePitchDetector(timeDomainData: Float32Array | null): PitchDete
       centsDeviation: () => null,
     }
 
-    if (!timeDomainData) {
+    if (!timeDomainData || sampleRate === null) {
       historyRef.current = []
-      prevValidFreqRef.current = null
       return empty
     }
 
-    const rawFreq = detectPitchYIN(timeDomainData, SAMPLE_RATE, prevValidFreqRef.current)
+    const rawFreq = detectPitchYIN(timeDomainData, sampleRate)
     const history = historyRef.current
 
     if (rawFreq !== null) {
@@ -55,7 +57,6 @@ export function usePitchDetector(timeDomainData: Float32Array | null): PitchDete
     if (valid.length === 0) return empty
 
     const smoothedFreq = getMedian(valid)
-    prevValidFreqRef.current = smoothedFreq
     const { note, closestPitch } = findClosestNote(smoothedFreq)
 
     return {
@@ -64,5 +65,5 @@ export function usePitchDetector(timeDomainData: Float32Array | null): PitchDete
       closestPitch,
       centsDeviation: (targetFreq: number) => centDeviation(smoothedFreq, targetFreq),
     }
-  }, [timeDomainData])
+  }, [timeDomainData, sampleRate])
 }

@@ -1,8 +1,28 @@
 const YIN_THRESHOLD = 0.25
 const RMS_THRESHOLD = 0.001
-const ANALYSIS_SAMPLES = 6000 // ~136ms at 44100 Hz — ~11 periods of guitar E2
+const ANALYSIS_SECONDS = 6000 / 44100 // ~136 ms — ~11 periods of guitar E2
 const MIN_PITCH_HZ = 65
 const MAX_PITCH_HZ = 2000
+
+// Noise and hum lift every dip in proportion, so a dip counts as the period while it is at
+// most this many times the depth value of a rival, plus a margin for near-perfect signals.
+const DIP_RATIO = 2
+
+// Margin against the dip at twice the lag. That dip is equally deep at the true period, give
+// or take noise, so a zero margin reads octaves low at random. A note whose 2nd partial
+// dominates has a shallower dip at half its period, so a wide margin reads it an octave
+// high: at a fundamental 24 dB below the 2nd partial that dip is only 0.008 worse.
+const OCTAVE_MARGIN = 0.003
+
+// Margin against the deepest dip of all. Looser, because hum can favour a multiple of the
+// period. Without it, a note whose 3rd partial dominates reads a twelfth high.
+const OVERALL_MARGIN = 0.03
+
+const OCTAVE_TOLERANCE = 0.05 // how far from exactly twice the lag still counts as twice
+
+// Added to every difference value, relative to signal energy. Keeps the rounding residue
+// of a constant signal (DC) from looking like a perfect period.
+const DIFFERENCE_FLOOR = 1e-9
 
 export const CONCERT_PITCH = 440
 export const ALL_NOTES = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'] as const
@@ -23,99 +43,177 @@ export function centDeviation(detectedFreq: number, targetFreq: number): number 
   return 1200 * Math.log2(detectedFreq / targetFreq)
 }
 
-export function detectPitchYIN(
-  buffer: Float32Array,
-  sampleRate: number,
-  prevFreq: number | null = null,
-): number | null {
-  const minLag = Math.floor(sampleRate / MAX_PITCH_HZ)
-  const maxLag = Math.floor(sampleRate / MIN_PITCH_HZ)
-
-  if (buffer.length < ANALYSIS_SAMPLES + maxLag) return null
-
-  // Analyse the NEWEST samples — index 0 is oldest, buffer.length-1 is newest.
-  // Without this offset we'd analyse audio from ~fftSize/sampleRate seconds ago.
-  const offset = buffer.length - ANALYSIS_SAMPLES - maxLag
-
-  // Silence gate on the samples we actually analyse
-  let rms = 0
-  for (let i = 0; i < ANALYSIS_SAMPLES; i++) rms += buffer[offset + i] * buffer[offset + i]
-  if (Math.sqrt(rms / ANALYSIS_SAMPLES) < RMS_THRESHOLD) return null
-
-  // Difference function + CMNDF in one pass.
-  // DC signal → runningSum=0 → NaN CMNDF → NaN < threshold = false → exhausts loop → null.
-  const cmndf = new Float32Array(maxLag + 1)
-  cmndf[0] = 1
-  let runningSum = 0
-
-  for (let tau = 1; tau <= maxLag; tau++) {
-    let diff = 0
-    for (let i = 0; i < ANALYSIS_SAMPLES; i++) {
-      const delta = buffer[offset + i] - buffer[offset + i + tau]
-      diff += delta * delta
-    }
-    runningSum += diff
-    cmndf[tau] = (diff * tau) / runningSum
-  }
-
-  // Collect ALL local minima below threshold.
-  // For a periodic signal, integer multiples of the period also dip below threshold,
-  // but with higher CMNDF values — so best-quality selection naturally finds the fundamental.
-  const candidates: Array<{ refinedTau: number; val: number }> = []
-  let t = minLag
-  while (t < maxLag) {
-    if (cmndf[t] < YIN_THRESHOLD) {
-      while (t + 1 < maxLag && cmndf[t + 1] < cmndf[t]) t++
-      const y1 = cmndf[t - 1]
-      const y2 = cmndf[t]
-      const y3 = cmndf[t + 1]
-      const denom = 2 * (y1 - 2 * y2 + y3)
-      /* v8 ignore next */
-      const refined = denom !== 0 ? t + (y1 - y3) / denom : t
-      if (refined >= minLag && refined <= maxLag) candidates.push({ refinedTau: refined, val: y2 })
-      t++
-    } else {
-      t++
-    }
-  }
-
-  if (candidates.length === 0) return null
-
-  // Without a previous frequency: start from the smallest-tau candidate (standard YIN),
-  // then apply octave correction. Brass/strings have a strong 2nd partial whose
-  // tau ≈ T0/2 can dip below threshold — the fundamental (tau ≈ T0) always has
-  // better CMNDF quality. If an octave-lower candidate is ≥2× better, prefer it.
-  if (prevFreq === null) {
-    const first = candidates[0]
-    for (const cand of candidates.slice(1)) {
-      const ratio = cand.refinedTau / first.refinedTau
-      if (ratio > 1.7 && ratio < 2.3 && cand.val < first.val * 0.5) {
-        return sampleRate / cand.refinedTau
-      }
-    }
-    return sampleRate / first.refinedTau
-  }
-
-  const fundamentalFreq = sampleRate / candidates[0].refinedTau
-  const jumpCents = Math.abs(1200 * Math.log2(fundamentalFreq / prevFreq))
-
-  // Large jump (> 1.25 octaves) means a new note, not harmonic ambiguity — skip continuity
-  // scoring so the detector isn't stuck near the previous pitch.
-  if (jumpCents > 1500) return fundamentalFreq
-
-  // Within a reasonable interval: score by quality + continuity so the smoothing history
-  // can hold the detector on a subharmonic when the previous frame established one.
-  const best = candidates.reduce((a, b) => {
-    const scoreA = scoreCandidateYIN(a.val, sampleRate / a.refinedTau, prevFreq)
-    const scoreB = scoreCandidateYIN(b.val, sampleRate / b.refinedTau, prevFreq)
-    return scoreB > scoreA ? b : a
-  })
-
-  return sampleRate / best.refinedTau
+interface Dip {
+  readonly lag: number
+  readonly depth: number
 }
 
-function scoreCandidateYIN(cmndfVal: number, freq: number, prevFreq: number): number {
-  const quality = 1 - cmndfVal
-  const continuity = Math.exp(-Math.abs(Math.log2(freq / prevFreq)) * 2)
-  return quality * 0.6 + continuity * 0.4
+interface Twiddles {
+  readonly cos: Float64Array
+  readonly sin: Float64Array
+}
+
+function analysisWindow(sampleRate: number): number {
+  return Math.round(ANALYSIS_SECONDS * sampleRate)
+}
+
+function longestLag(sampleRate: number): number {
+  return Math.floor(sampleRate / MIN_PITCH_HZ)
+}
+
+/** Buffer length detectPitchYIN needs for its full analysis window. */
+export function samplesNeeded(sampleRate: number): number {
+  return analysisWindow(sampleRate) + longestLag(sampleRate)
+}
+
+const twiddleCache = new Map<number, Twiddles>()
+
+function twiddlesFor(size: number): Twiddles {
+  const cached = twiddleCache.get(size)
+  if (cached) return cached
+  const cos = new Float64Array(size / 2)
+  const sin = new Float64Array(size / 2)
+  for (let i = 0; i < size / 2; i++) {
+    cos[i] = Math.cos((2 * Math.PI * i) / size)
+    sin[i] = -Math.sin((2 * Math.PI * i) / size)
+  }
+  const twiddles = { cos, sin }
+  twiddleCache.set(size, twiddles)
+  return twiddles
+}
+
+// In-place radix-2 FFT; the length must be a power of two.
+function fft(re: Float64Array, im: Float64Array): void {
+  const size = re.length
+  const { cos, sin } = twiddlesFor(size)
+
+  for (let i = 1, j = 0; i < size; i++) {
+    let bit = size >> 1
+    for (; j & bit; bit >>= 1) j ^= bit
+    j ^= bit
+    if (i < j) {
+      ;[re[i], re[j]] = [re[j], re[i]]
+      ;[im[i], im[j]] = [im[j], im[i]]
+    }
+  }
+
+  for (let half = 1; half < size; half *= 2) {
+    const stride = size / (2 * half)
+    for (let block = 0; block < size; block += 2 * half) {
+      for (let k = 0; k < half; k++) {
+        const a = block + k
+        const b = a + half
+        const wr = cos[k * stride]
+        const wi = sin[k * stride]
+        const xr = re[b] * wr - im[b] * wi
+        const xi = re[b] * wi + im[b] * wr
+        re[b] = re[a] - xr
+        im[b] = im[a] - xi
+        re[a] += xr
+        im[a] += xi
+      }
+    }
+  }
+}
+
+// result[lag] = sum of samples[i] * samples[i + lag] over the first `window` samples,
+// valid for lags up to samples.length - window. The FFT makes this far cheaper than
+// summing each lag, and keeps high sample rates affordable (direct cost grows with rate²).
+function correlate(samples: Float32Array, window: number): Float64Array {
+  const size = 2 ** Math.ceil(Math.log2(samples.length))
+  // Two real transforms in one: the window goes in the real part, all samples in the imaginary.
+  const re = new Float64Array(size)
+  const im = new Float64Array(size)
+  re.set(samples.subarray(0, window))
+  im.set(samples)
+  fft(re, im)
+
+  const crossRe = new Float64Array(size)
+  const crossIm = new Float64Array(size)
+  for (let k = 0; k < size; k++) {
+    const mirror = (size - k) % size
+    const windowRe = (re[k] + re[mirror]) / 2
+    const windowIm = (im[k] - im[mirror]) / 2
+    const allRe = (im[k] + im[mirror]) / 2
+    const allIm = (re[mirror] - re[k]) / 2
+    // conj(conj(window) * all): conjugated so that a second forward FFT inverts it
+    crossRe[k] = (windowRe * allRe + windowIm * allIm) / size
+    crossIm[k] = (windowIm * allRe - windowRe * allIm) / size
+  }
+  fft(crossRe, crossIm)
+  return crossRe
+}
+
+// YIN's cumulative mean normalised difference function, for lags 0..maxLag.
+function normalisedDifference(samples: Float32Array, window: number, maxLag: number): Float64Array {
+  const correlation = correlate(samples, window)
+  let windowEnergy = 0
+  for (let i = 0; i < window; i++) windowEnergy += samples[i] * samples[i]
+  const floor = windowEnergy * DIFFERENCE_FLOOR
+
+  const result = new Float64Array(maxLag + 1)
+  result[0] = 1
+  let laggedEnergy = windowEnergy
+  let runningSum = 0
+  for (let lag = 1; lag <= maxLag; lag++) {
+    const entering = samples[window + lag - 1]
+    const leaving = samples[lag - 1]
+    laggedEnergy += entering * entering - leaving * leaving
+    const difference = windowEnergy + laggedEnergy - 2 * correlation[lag] + floor
+    runningSum += difference
+    result[lag] = (difference * lag) / runningSum
+  }
+  return result
+}
+
+// Local minima below the YIN threshold, refined between samples by a parabola. The refined
+// depth matters as much as the lag: on high notes the true period falls between samples
+// while twice the period may land on one, and would look deeper.
+function findDips(cmndf: Float64Array, minLag: number, maxLag: number): Dip[] {
+  const dips: Dip[] = []
+  for (let lag = minLag; lag < maxLag; lag++) {
+    const before = cmndf[lag - 1]
+    const here = cmndf[lag]
+    const after = cmndf[lag + 1]
+    if (here >= YIN_THRESHOLD || here >= before || here > after) continue
+    const offset = (before - after) / (2 * (before - 2 * here + after))
+    dips.push({ lag: lag + offset, depth: here - ((before - after) * offset) / 4 })
+  }
+  return dips
+}
+
+function isPeriod(dip: Dip, dips: readonly Dip[]): boolean {
+  const deepest = Math.min(...dips.map((other) => other.depth))
+  const octaveBelow = dips.find(
+    (other) => Math.abs(other.lag / (2 * dip.lag) - 1) < OCTAVE_TOLERANCE,
+  )
+  return (
+    dip.depth <= deepest * DIP_RATIO + OVERALL_MARGIN &&
+    (octaveBelow === undefined || dip.depth <= octaveBelow.depth * DIP_RATIO + OCTAVE_MARGIN)
+  )
+}
+
+/**
+ * Pitch of the newest part of the buffer, or null when there is no clear note.
+ *
+ * The octave comes from this buffer alone: the shortest lag that repeats about as well as
+ * twice that lag. Favouring the previous note instead locks leaps onto the wrong octave.
+ */
+export function detectPitchYIN(buffer: Float32Array, sampleRate: number): number | null {
+  const minLag = Math.floor(sampleRate / MAX_PITCH_HZ)
+  const maxLag = longestLag(sampleRate)
+  // Above 192 kHz the largest browser buffer is shorter than the usual window.
+  const window = Math.min(analysisWindow(sampleRate), buffer.length - maxLag)
+  if (window < maxLag) return null
+
+  // Analyse the NEWEST samples — index 0 is oldest, buffer.length-1 is newest.
+  const samples = buffer.subarray(buffer.length - window - maxLag)
+
+  let energy = 0
+  for (let i = 0; i < window; i++) energy += samples[i] * samples[i]
+  if (Math.sqrt(energy / window) < RMS_THRESHOLD) return null
+
+  const dips = findDips(normalisedDifference(samples, window, maxLag), minLag, maxLag)
+  const period = dips.find((dip) => isPeriod(dip, dips))
+  return period ? sampleRate / period.lag : null
 }
