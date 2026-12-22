@@ -3,7 +3,8 @@
 import { Alert, AlertDescription, Button } from '@/lib/ui'
 import type { AudioAnalyzerError } from '@/hooks/useAudioAnalyzer'
 
-const ALERT_LINK = 'h-auto p-0 underline'
+// Always underlined, so the link variant's hover:underline shows nothing: thicken it instead.
+const ALERT_LINK = 'h-auto p-0 underline hover:decoration-2'
 
 type MicErrorKind = Exclude<AudioAnalyzerError, null>
 
