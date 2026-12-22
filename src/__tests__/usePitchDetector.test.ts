@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
 import { centDeviation } from '@/lib/pitch'
@@ -14,6 +14,9 @@ import {
 } from '@/test/signals'
 
 const SAMPLE_RATE = 44100
+
+// The signal sweeps are pure computation: under 1 s each, but several times that on a busy machine.
+vi.setConfig({ testTimeout: 20_000 })
 
 function makeSine(freq: number, samples: number, amplitude = 0.8): Float32Array {
   const buf = new Float32Array(samples)
@@ -196,6 +199,18 @@ describe('usePitchDetector after a leap', () => {
     const beforeNewNote = readings.filter((r) => r.time < pauseEnd).at(-1)!
     expect(beforeNewNote.freq).toBeNull()
     expect(isReading(readings.at(-1)!.freq, 329.63)).toBe(true)
+  })
+})
+
+describe('usePitchDetector with a stray frame', () => {
+  it('ignores one misread frame in a steady note', () => {
+    const [note, stray] = [220, 293.66].map((freq) => makeTone(freq, 8192, SAMPLE_RATE))
+    const { result, rerender } = renderHook(({ data }) => usePitchDetector(data, SAMPLE_RATE), {
+      initialProps: { data: note },
+    })
+    rerender({ data: note.slice() })
+    rerender({ data: stray })
+    expect(result.current.closestNote).toBe('A3')
   })
 })
 

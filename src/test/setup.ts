@@ -34,7 +34,7 @@ export const mockAudioContext = {
   close: vi.fn().mockResolvedValue(undefined),
 }
 
-const mockTrack = { stop: vi.fn() }
+const mockTrack = Object.assign(new EventTarget(), { stop: vi.fn() })
 export const mockMediaStream = {
   getTracks: vi.fn(() => [mockTrack]),
 }

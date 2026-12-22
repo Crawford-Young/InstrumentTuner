@@ -22,7 +22,7 @@ export const PLUCK: Voice = {
 /** Trumpet-like: the 2nd and 3rd partials are ~3x stronger than the fundamental. */
 export const BRASS: Voice = { partials: [0.35, 1, 0.9, 0.6, 0.45, 0.3, 0.2, 0.12] }
 
-const RMS_LEVEL = 0.2
+export const RMS_LEVEL = 0.2
 
 export function semitonesFrom(freq: number, semitones: number): number {
   return freq * 2 ** (semitones / 12)
@@ -93,4 +93,19 @@ export function highPass(
     out[i] = y
   })
   return out
+}
+
+const LCG_MULTIPLIER = 16807
+const LCG_MODULUS = 2147483647
+
+/** White Gaussian noise of the given RMS level; the same seed always gives the same noise. */
+export function makeNoise(samples: number, level: number, seed: number): Float32Array {
+  let state = seed
+  const random = (): number => {
+    state = (state * LCG_MULTIPLIER) % LCG_MODULUS
+    return state / LCG_MODULUS
+  }
+  return new Float32Array(samples).map(
+    () => level * Math.sqrt(-2 * Math.log(random())) * Math.cos(2 * Math.PI * random()),
+  )
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   findClosestNote,
   centDeviation,
@@ -7,9 +7,23 @@ import {
   CONCERT_PITCH,
   ALL_NOTES,
 } from '@/lib/pitch'
-import { BRASS, HUM, PLUCK, SINE, makeTone, semitonesFrom } from '@/test/signals'
+import {
+  BRASS,
+  HUM,
+  PLUCK,
+  RMS_LEVEL,
+  SINE,
+  highPass,
+  makeNoise,
+  makeTone,
+  semitonesFrom,
+  type Voice,
+} from '@/test/signals'
 
 const SAMPLE_RATE = 44100
+
+// The signal sweeps are pure computation: under 1 s each, but several times that on a busy machine.
+vi.setConfig({ testTimeout: 20_000 })
 
 function makeSine(freq: number, samples: number, amplitude = 0.8): Float32Array {
   const buf = new Float32Array(samples)
@@ -246,9 +260,96 @@ describe('detectPitchYIN on steady tones', () => {
     expect(wrong).toEqual([])
   })
 
+  it('reads the newest samples of a buffer that also holds the note before', () => {
+    const [before, now] = [220, 329.63].map((freq) => makeTone(freq, 8192, SAMPLE_RATE))
+    const buffer = new Float32Array([...before, ...now])
+    expect(Math.abs(centDeviation(detectPitchYIN(buffer, SAMPLE_RATE)!, 329.63))).toBeLessThan(0.5)
+  })
+
+  it('reads the played note when its 3rd partial is the strongest', () => {
+    const buffer = makeTone(110, 8192, SAMPLE_RATE, { partials: [0.2, 0.15, 1, 0.2] })
+    expect(Math.abs(centDeviation(detectPitchYIN(buffer, SAMPLE_RATE)!, 110))).toBeLessThan(1)
+  })
+
   it('gives no reading for a note below its range', () => {
     expect(detectPitchYIN(makeTone(55, 8192, SAMPLE_RATE, SINE), SAMPLE_RATE)).toBeNull()
     expect(detectPitchYIN(makeTone(61.74, 8192, SAMPLE_RATE, BRASS), SAMPLE_RATE)).toBeNull()
+  })
+})
+
+interface NoisyNote {
+  readonly name: string
+  readonly freq: number
+  readonly voice: Voice
+  readonly snrDb: number
+}
+
+const LOW_NOTES_IN_NOISE: readonly NoisyNote[] = [
+  { name: 'a pure E2', freq: 82.41, voice: SINE, snrDb: 20 },
+  { name: 'a mellow D2', freq: 73.42, voice: { partials: [1, 0.3, 0.08] }, snrDb: 15 },
+]
+
+// The hum filter the app puts in front of the detector: it weakens low fundamentals.
+const HUM_FILTER_HZ = 80
+const HUM_FILTER_Q_DB = -3
+
+describe('detectPitchYIN in noise', () => {
+  for (const sampleRate of [44100, 96000]) {
+    it.each(LOW_NOTES_IN_NOISE)(
+      `reads $name at $snrDb dB SNR neither sharp nor flat at ${sampleRate} Hz`,
+      ({ freq, voice, snrDb }) => {
+        const settled = Math.round(sampleRate / 10) // the filter's start-up is over by here
+        const samples = settled + samplesNeeded(sampleRate)
+        const note = makeTone(freq, samples, sampleRate, voice)
+        const cents = Array.from({ length: 50 }, (_, i) => {
+          const noise = makeNoise(samples, RMS_LEVEL * 10 ** (-snrDb / 20), i + 1)
+          const heard = note.map((v, k) => v + noise[k])
+          const analysed = highPass(heard, sampleRate, HUM_FILTER_HZ, HUM_FILTER_Q_DB)
+          return centDeviation(detectPitchYIN(analysed, sampleRate)!, freq)
+        }).sort((a, b) => a - b)
+        const p90 = cents.map(Math.abs).sort((a, b) => a - b)[45]
+
+        expect(Math.abs(cents[25])).toBeLessThan(3)
+        expect(p90).toBeLessThan(10)
+      },
+    )
+  }
+
+  it('reads a note whose lower partials are 16-20 dB below its 3rd, clean and in noise', () => {
+    const note = makeTone(110, 8192, SAMPLE_RATE, { partials: [0.15, 0.1, 1, 0.1] })
+    const noise = makeNoise(8192, RMS_LEVEL * 10 ** (-18 / 20), 1)
+    const noisy = note.map((v, i) => v + noise[i])
+    expect(Math.abs(centDeviation(detectPitchYIN(note, SAMPLE_RATE)!, 110))).toBeLessThan(1)
+    expect(Math.abs(centDeviation(detectPitchYIN(noisy, SAMPLE_RATE)!, 110))).toBeLessThan(10)
+  })
+
+  it('reads a note whose fundamental is 23 dB below its 2nd partial at 25 dB SNR', () => {
+    const note = makeTone(110, 8192, SAMPLE_RATE, { partials: [0.07, 1] })
+    for (let seed = 1; seed <= 20; seed++) {
+      const noise = makeNoise(8192, RMS_LEVEL * 10 ** (-25 / 20), seed)
+      const heard = note.map((v, i) => v + noise[i])
+      const cents = centDeviation(detectPitchYIN(heard, SAMPLE_RATE)!, 110)
+      expect(Math.abs(cents), `seed ${seed}`).toBeLessThan(10)
+    }
+  })
+
+  it.each([
+    { name: 'D3', freq: 146.83 },
+    { name: 'G3', freq: 196 },
+    { name: 'A3', freq: 220 },
+  ])('never jumps up an octave while $name fades into the noise', ({ freq }) => {
+    const samples = 2 * SAMPLE_RATE
+    const voice: Voice = { partials: [0.08, 1, 0.1], decaySeconds: 0.8 }
+    const noise = makeNoise(samples, RMS_LEVEL * 10 ** (-30 / 20), 1)
+    const heard = makeTone(freq, samples, SAMPLE_RATE, voice).map((v, i) => v + noise[i])
+    const jumps: string[] = []
+    for (let end = 8192; end <= samples; end += SAMPLE_RATE / 30) {
+      const read = detectPitchYIN(heard.subarray(end - 8192, end), SAMPLE_RATE)
+      if (read !== null && read > 1.5 * freq) {
+        jumps.push(`${read.toFixed(1)} at ${(end / SAMPLE_RATE).toFixed(2)} s`)
+      }
+    }
+    expect(jumps).toEqual([])
   })
 })
 

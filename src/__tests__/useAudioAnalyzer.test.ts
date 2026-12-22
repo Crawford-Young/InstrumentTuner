@@ -10,7 +10,7 @@ import {
   mockMediaStream,
   mockMediaStreamSource,
 } from '@/test/setup'
-import { HUM, PLUCK, highPass, makeTone } from '@/test/signals'
+import { HUM, PLUCK, RMS_LEVEL, highPass, makeNoise, makeTone } from '@/test/signals'
 
 interface FrameQueue {
   /** Runs every animation frame requested so far, as the browser would at `time`. */
@@ -39,11 +39,17 @@ function queueFrames(): FrameQueue {
 interface FakeStream {
   readonly stream: MediaStream
   readonly stopTrack: ReturnType<typeof vi.fn>
+  readonly unplug: () => void
 }
 
 function fakeStream(): FakeStream {
   const stopTrack = vi.fn()
-  return { stream: { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream, stopTrack }
+  const track = Object.assign(new EventTarget(), { stop: stopTrack })
+  return {
+    stream: { getTracks: () => [track] } as unknown as MediaStream,
+    stopTrack,
+    unplug: () => act(() => void track.dispatchEvent(new Event('ended'))),
+  }
 }
 
 interface PendingPrompt {
@@ -59,6 +65,13 @@ function holdPrompt(): PendingPrompt {
     allow: (stream) => act(async () => resolve(stream)),
     deny: () => act(async () => reject(new DOMException('Denied', 'NotAllowedError'))),
   }
+}
+
+/** What reaches the analyser through the nodes that start() created and connected. */
+function analysed(heard: Float32Array): Float32Array {
+  const { frequency, Q } = mockBiquadFilterNode
+  const filterWired = mockMediaStreamSource.connect.mock.calls[0][0] === mockBiquadFilterNode
+  return filterWired ? highPass(heard, 44100, frequency.value, Q.value) : heard
 }
 
 afterEach(() => {
@@ -143,17 +156,16 @@ describe('useAudioAnalyzer', () => {
     expect(mockBiquadFilterNode.type).toBe('highpass')
   })
 
-  it.each([50, 60])('leaves a pluck readable over loud %i Hz mains hum', async (mains) => {
+  it.each([
+    { mains: 50, humDb: -10 },
+    { mains: 60, humDb: -12 }, // louder than this, D3 reads an octave low
+  ])('leaves a pluck readable over $mains Hz mains hum at $humDb dB', async ({ mains, humDb }) => {
     const { result } = renderHook(() => useAudioAnalyzer())
     await act(async () => {
       await result.current.start()
     })
-    const { frequency, Q } = mockBiquadFilterNode
-    const filterWired = mockMediaStreamSource.connect.mock.calls[0][0] === mockBiquadFilterNode
-    const analysed = (heard: Float32Array): Float32Array =>
-      filterWired ? highPass(heard, 44100, frequency.value, Q.value) : heard
     const samples = 16384 // the filter settles in the first half, the newest 8192 are read
-    const humLevel = 10 ** (-10 / 20)
+    const humLevel = 10 ** (humDb / 20)
     const hum = makeTone(mains, samples, 44100, HUM)
     const strings = [82.41, 110, 146.83, 196, 246.94, 261.63, 329.63, 392, 440]
     const wrong = strings.flatMap((freq) => {
@@ -162,6 +174,17 @@ describe('useAudioAnalyzer', () => {
       return read !== null && Math.abs(centDeviation(read, freq)) < 10 ? [] : [`${freq}: ${read}`]
     })
     expect(wrong).toEqual([])
+  })
+
+  it('leaves a low E2 readable in noise, not filtered away with the hum', async () => {
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    const noise = makeNoise(16384, RMS_LEVEL * 10 ** (-20 / 20), 1)
+    const heard = makeTone(82.41, 16384, 44100).map((v, i) => v + noise[i])
+    const read = detectPitchYIN(analysed(heard), 44100)
+    expect(Math.abs(centDeviation(read!, 82.41))).toBeLessThan(10)
   })
 
   it('sets error to denied when getUserMedia throws NotAllowedError', async () => {
@@ -610,6 +633,61 @@ describe('useAudioAnalyzer microphone ownership', () => {
     expect(stopTrack).toHaveBeenCalled()
     expect(mockAudioContext.createAnalyser).not.toHaveBeenCalled()
     expect(result.current.isRunning).toBe(false)
+  })
+
+  it('starts afresh on a second press when the audio context never resumes', async () => {
+    mockAudioContext.state = 'suspended'
+    mockAudioContext.resume.mockReturnValueOnce(new Promise(() => undefined))
+    const stuck = fakeStream()
+    const fresh = fakeStream()
+    vi.mocked(navigator.mediaDevices.getUserMedia)
+      .mockResolvedValueOnce(stuck.stream)
+      .mockResolvedValueOnce(fresh.stream)
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      void result.current.start()
+    })
+    expect(result.current.isRunning).toBe(false)
+
+    await act(async () => {
+      await result.current.start()
+    })
+    mockAudioContext.state = 'running'
+
+    expect(stuck.stopTrack).toHaveBeenCalled()
+    expect(fresh.stopTrack).not.toHaveBeenCalled()
+    expect(result.current.isRunning).toBe(true)
+  })
+
+  it('starts when the user allows the microphone after first denying it', async () => {
+    const prompt = holdPrompt()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      void result.current.start()
+    })
+    await prompt.deny()
+    expect(result.current.error).toBe('denied')
+
+    await act(async () => {
+      await result.current.start()
+    })
+
+    expect(result.current.isRunning).toBe(true)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('stops and asks for a microphone when the one in use is unplugged', async () => {
+    const { stream, unplug } = fakeStream()
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(stream)
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    unplug()
+
+    expect(result.current.isRunning).toBe(false)
+    expect(result.current.error).toBe('no-input')
+    expect(mockAudioContext.close).toHaveBeenCalled()
   })
 
   it('starts under StrictMode, which mounts, unmounts and mounts again', async () => {

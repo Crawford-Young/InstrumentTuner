@@ -4,18 +4,18 @@ const ANALYSIS_SECONDS = 6000 / 44100 // ~136 ms — ~11 periods of guitar E2
 const MIN_PITCH_HZ = 65
 const MAX_PITCH_HZ = 2000
 
-// Noise and hum lift every dip in proportion, so a dip counts as the period while it is at
-// most this many times the depth value of a rival, plus a margin for near-perfect signals.
-const DIP_RATIO = 2
+// Allowances for comparing a period's dip with the dip at twice the lag. The two are equally
+// deep at the true period, give or take noise and hum, so allowing nothing reads octaves low
+// at random. Hum can double the shallower one, so the allowance grows with the depth value.
+// The base stays small because a note whose fundamental is 24 dB below its 2nd partial has
+// only 0.008 between the two. The cap is for a fading note: its noise lifts both dips, and
+// without the cap one with a weak fundamental jumps up an octave as it dies away.
+const OCTAVE_BASE_MARGIN = 0.003
+const OCTAVE_MAX_MARGIN = 0.015
 
-// Margin against the dip at twice the lag. That dip is equally deep at the true period, give
-// or take noise, so a zero margin reads octaves low at random. A note whose 2nd partial
-// dominates has a shallower dip at half its period, so a wide margin reads it an octave
-// high: at a fundamental 24 dB below the 2nd partial that dip is only 0.008 worse.
-const OCTAVE_MARGIN = 0.003
-
-// Margin against the deepest dip of all. Looser, because hum can favour a multiple of the
-// period. Without it, a note whose 3rd partial dominates reads a twelfth high.
+// Base allowance against the deepest dip of all; it grows the same way. Looser, because hum can
+// favour a multiple of the period. Without it, a note whose 3rd partial dominates reads a
+// twelfth high.
 const OVERALL_MARGIN = 0.03
 
 const OCTAVE_TOLERANCE = 0.05 // how far from exactly twice the lag still counts as twice
@@ -166,31 +166,39 @@ function normalisedDifference(samples: Float32Array, window: number, maxLag: num
   return result
 }
 
-// Local minima below the YIN threshold, refined between samples by a parabola. The refined
-// depth matters as much as the lag: on high notes the true period falls between samples
-// while twice the period may land on one, and would look deeper.
+// The lowest point of each valley below the YIN threshold, refined between samples by a
+// parabola. One per valley, because noise puts several minima in the wide valley of a low
+// note, and the first of them reads sharp. The refined depth matters as much as the lag: on
+// high notes the true period falls between samples while twice the period may land on one,
+// and would look deeper.
 function findDips(cmndf: Float64Array, minLag: number, maxLag: number): Dip[] {
   const dips: Dip[] = []
+  let sameValley = false
   for (let lag = minLag; lag < maxLag; lag++) {
     const before = cmndf[lag - 1]
     const here = cmndf[lag]
     const after = cmndf[lag + 1]
+    if (here >= YIN_THRESHOLD) sameValley = false
     if (here >= YIN_THRESHOLD || here >= before || here > after) continue
     const offset = (before - after) / (2 * (before - 2 * here + after))
-    dips.push({ lag: lag + offset, depth: here - ((before - after) * offset) / 4 })
+    const dip = { lag: lag + offset, depth: here - ((before - after) * offset) / 4 }
+    if (!sameValley) dips.push(dip)
+    else if (dip.depth < dips[dips.length - 1].depth) dips[dips.length - 1] = dip
+    sameValley = true
   }
   return dips
 }
 
 function isPeriod(dip: Dip, dips: readonly Dip[]): boolean {
   const deepest = Math.min(...dips.map((other) => other.depth))
+  const overallMargin = deepest + OVERALL_MARGIN
+  if (dip.depth > deepest + overallMargin) return false
   const octaveBelow = dips.find(
     (other) => Math.abs(other.lag / (2 * dip.lag) - 1) < OCTAVE_TOLERANCE,
   )
-  return (
-    dip.depth <= deepest * DIP_RATIO + OVERALL_MARGIN &&
-    (octaveBelow === undefined || dip.depth <= octaveBelow.depth * DIP_RATIO + OCTAVE_MARGIN)
-  )
+  if (!octaveBelow) return true
+  const octaveMargin = Math.min(octaveBelow.depth + OCTAVE_BASE_MARGIN, OCTAVE_MAX_MARGIN)
+  return dip.depth <= octaveBelow.depth + octaveMargin
 }
 
 /**

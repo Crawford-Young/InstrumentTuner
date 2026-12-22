@@ -74,6 +74,8 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
   }, [release])
 
   const start = useCallback(async () => {
+    // resume() may never settle; pressing Start again then has to begin afresh.
+    if (contextRef.current?.state === 'suspended') stop()
     if (attemptRef.current !== null) return
     setError(null)
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -92,6 +94,13 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
         return
       }
       streamRef.current = stream
+      // Unplugged or permission withdrawn. Our own track.stop() doesn't fire this.
+      stream.getTracks().forEach((t) =>
+        t.addEventListener('ended', () => {
+          stop()
+          setError('no-input')
+        }),
+      )
 
       // The device's own rate: older Firefox can't connect a microphone to a context at another.
       const context = new AudioContext()
@@ -132,7 +141,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
         setError('suspended')
       }
     }
-  }, [loop, release])
+  }, [loop, release, stop])
 
   useEffect(() => {
     const handleVisibility = () => {
