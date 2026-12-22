@@ -37,7 +37,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm format`    | Prettier write (`format:check` gates CI)       |
 | `pnpm typecheck` | `tsc --noEmit`                                 |
 
-`node axe-duel.mjs` runs an axe-core accessibility sweep over the Duel flow in dark and light mode against a server on `:3000`.
+`pnpm e2e` includes an axe-core accessibility sweep of the Tuner, Note Detector and Metronome tabs (`e2e/axe.spec.ts`). `node axe-duel.mjs` runs one over the Duel flow in dark and light mode against a server on `:3000`.
 
 ## Architecture
 

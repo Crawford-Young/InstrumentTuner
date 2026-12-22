@@ -5,17 +5,15 @@ import { MetronomeBeat } from '@/components/MetronomeBeat'
 describe('MetronomeBeat', () => {
   it('renders correct number of beat dots', () => {
     render(<MetronomeBeat currentBeat={0} beatsPerMeasure={4} isPlaying={false} />)
-    const dots = screen
-      .getAllByRole('generic')
-      .filter((el) => el.getAttribute('aria-label')?.startsWith('Beat '))
+    // A label is only valid on an element with a role that can be named (#60).
+    const dots = screen.getAllByRole('img', { name: /^Beat \d/ })
     expect(dots).toHaveLength(4)
   })
 
   it('renders 2 dots for 2/4 time', () => {
     render(<MetronomeBeat currentBeat={0} beatsPerMeasure={2} isPlaying={false} />)
-    const dots = screen
-      .getAllByRole('generic')
-      .filter((el) => el.getAttribute('aria-label')?.startsWith('Beat '))
+    // A label is only valid on an element with a role that can be named (#60).
+    const dots = screen.getAllByRole('img', { name: /^Beat \d/ })
     expect(dots).toHaveLength(2)
   })
 

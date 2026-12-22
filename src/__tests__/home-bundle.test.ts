@@ -7,8 +7,19 @@ const ENTRY = 'app/_components/TunerApp.tsx'
 const EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']
 // The guide registry (pulls in zod), the server-rendered intro, and zod itself.
 const FORBIDDEN = /(?:^|\/)(?:lib\/guides|HomeIntro)(?:\.\w+|\/index\.\w+)?$|^zod(?:\/|$)/
-const SPECIFIER = /(?:\bfrom|\bimport\s*\(?|\brequire\s*\()\s*['"`]([^'"`]+)['"`]/g
-const TYPE_ONLY_IMPORT = /\b(?:import|export)\s+type\b[^;'"`]*?from\s*['"`][^'"`]*['"`]/g
+// Whitespace, /* block */ and // line comments, allowed between any two tokens.
+const GAP = '(?:\\s|/\\*(?:[^*]|\\*(?!/))*\\*/|//[^\\n]*\\n)*'
+const SPECIFIER = new RegExp(
+  `(?:\\bfrom|\\bimport(?:${GAP}\\()?|\\brequire${GAP}\\()${GAP}['"\`]([^'"\`]+)['"\`]`,
+  'g',
+)
+// One whole type-only clause (`X`, `X, {…}`, `{…}`, `* as ns`), so that a type
+// declaration can't run on into the next statement's `from`.
+const NAMES = `(?:\\{[^}]*\\}|\\*(?:${GAP}as\\s+[\\w$]+)?)`
+const TYPE_ONLY_IMPORT = new RegExp(
+  `\\b(?:import|export)\\s+type\\b${GAP}(?:(?:[\\w$]+${GAP},${GAP})?${NAMES}|[\\w$]+)${GAP}from${GAP}['"][^'"]*['"]`,
+  'g',
+)
 
 type Sources = Readonly<Record<string, string>>
 
@@ -99,6 +110,38 @@ describe('homepage client bundle', () => {
         'HomeIntro.tsx': '',
       }
       expect(leaks('e.tsx', sources)).toEqual(['e.tsx -> ./HomeIntro', 'e.tsx -> zod'])
+    })
+
+    it('does not let a type declaration swallow the next statement', () => {
+      const sources = {
+        'e.ts': `export type Foo = number\nexport { GUIDES } from '@/lib/guides'`,
+      }
+      expect(leaks('e.ts', sources)).toEqual(['e.ts -> @/lib/guides'])
+    })
+
+    it.each([
+      `import type G from '@/lib/guides'`,
+      `import type G, { H } from '@/lib/guides'`,
+      `import type {\n  G,\n  H,\n} from '@/lib/guides'`,
+      `import type * as guides from '@/lib/guides'`,
+      `export type { G } from '@/lib/guides'`,
+      `export type * from '@/lib/guides'`,
+      `import type /* c */ { G } from // c\n '@/lib/guides'`,
+    ])('ignores the type-only clause %j', (source) => {
+      expect(leaks('e.ts', { 'e.ts': source })).toEqual([])
+    })
+
+    it.each([
+      `import(/* c */ '@/components/HomeIntro')`,
+      `import(// c\n '@/components/HomeIntro')`,
+      `import /* c */ ('@/components/HomeIntro')`,
+      `import /* c */ '@/components/HomeIntro'`,
+      `import { H } from /* c */ '@/components/HomeIntro'`,
+      `export * from // c\n '@/components/HomeIntro'`,
+      `require(/* c */ '@/components/HomeIntro')`,
+      `require // c\n (// c\n '@/components/HomeIntro')`,
+    ])('sees through comments in %j', (source) => {
+      expect(leaks('e.ts', { 'e.ts': source })).toEqual(['e.ts -> @/components/HomeIntro'])
     })
 
     it('ignores type-only imports, unrelated packages and unreachable files', () => {

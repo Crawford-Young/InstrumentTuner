@@ -3,7 +3,11 @@
 import { Alert, AlertDescription, Button } from '@/lib/ui'
 import type { AudioAnalyzerError } from '@/hooks/useAudioAnalyzer'
 
-const ALERT_LINK = 'h-auto p-0 underline'
+// Always underlined, so the link variant's hover:underline shows nothing: thicken it instead.
+// The library gives buttons a 44px minimum on touch pointers, which would push this inline
+// link off its sentence's line.
+const ALERT_LINK =
+  'h-auto p-0 underline hover:decoration-2 [@media(pointer:coarse)]:min-h-0 [@media(pointer:coarse)]:min-w-0'
 
 type MicErrorKind = Exclude<AudioAnalyzerError, null>
 
