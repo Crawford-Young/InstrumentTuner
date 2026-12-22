@@ -31,7 +31,7 @@ export function StringSelector({
             onClick={() => onSelect(isLocked ? null : i)}
             aria-pressed={isLocked}
             aria-label={`${string.name}${isLocked ? ' (locked)' : ''}`}
-            className={isLocked ? 'ring-2 ring-primary ring-offset-1' : ''}
+            className={`min-h-11 ${isLocked ? 'ring-2 ring-primary ring-offset-1' : ''}`}
           >
             {string.name}
           </Button>

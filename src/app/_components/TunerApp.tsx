@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
@@ -11,7 +11,12 @@ import { MetronomeBeat } from '@/components/MetronomeBeat'
 import { DuelPanel } from '@/components/duel/DuelPanel'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { MicErrorAlert } from '@/components/MicErrorAlert'
-import { INSTRUMENTS, detectClosestString, type Instrument } from '@/lib/instruments'
+import {
+  INSTRUMENTS,
+  detectClosestString,
+  type Instrument,
+  type StringTuning,
+} from '@/lib/instruments'
 import { ACCENT_TEXT } from '@/lib/accent-text'
 import {
   Button,
@@ -30,11 +35,23 @@ import {
 type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
 
 const MAX_NEEDLE_CENTS = 50
+const TUNED_CENTS = 5
+// A string already in tune is spoken as tuned until it drifts this far, so a pitch hovering
+// on the 5 cent edge still settles on one result.
+const TUNED_RELEASE_CENTS = 8
 const BEATS_OPTIONS = [2, 3, 4] as const
+// How long a result must hold before it is spoken: past a plucked string's sharp attack.
+const SETTLE_MS = 800
+
+// The tuner's phone layout covers narrow screens and short ones (a phone on its side).
+// There Start sits beside the instrument picker, above the fold; elsewhere it closes the
+// card. Each place has its own button, so tab order always matches what is on screen.
+const PHONE_ONLY = 'hidden [@media(max-width:639px),(max-height:479px)]:inline-flex'
+const NOT_PHONE = '[@media(max-width:639px),(max-height:479px)]:hidden'
 
 function getTuneStatus(cents: number | null): string | null {
   if (cents === null) return null
-  if (Math.abs(cents) <= 5) return 'Tuned'
+  if (Math.abs(cents) <= TUNED_CENTS) return 'Tuned'
   return cents < 0 ? 'Tune up' : 'Tune down'
 }
 
@@ -43,6 +60,56 @@ function formatCentsPill(cents: number | null): string | null {
   const rounded = Math.round(cents) || 0
   if (rounded === 0) return '0¢ · Tuned'
   return rounded > 0 ? `+${rounded}¢` : `${rounded}¢`
+}
+
+// Screen readers say "number" for "#".
+function spokenNote(note: string): string {
+  return note.replace('#', ' sharp ')
+}
+
+interface SettledStatusProps {
+  readonly message: string
+}
+
+// Speaks a result once it has held steady. Readings arrive about 30 times a second, so the
+// text only changes when the message does. Silence settles too: it empties the region, so a
+// replayed string is spoken again.
+function SettledStatus({ message }: SettledStatusProps) {
+  const [settled, setSettled] = useState('')
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(message), SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [message])
+
+  return (
+    <p role="status" className="sr-only">
+      {settled}
+    </p>
+  )
+}
+
+const HEADER_STOP =
+  'min-h-11 min-w-11 gap-1.5 rounded-full border-accent/40 bg-accent-subtle px-3 font-mono text-xs text-accent-subtle-foreground hover:bg-accent-subtle/80 focus-visible:ring-2 focus-visible:ring-ring'
+
+function MetronomeIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 3h6l4 18H5L9 3Z" />
+      <path d="M6 16h12" />
+      <path d="m12 16 7-10" />
+    </svg>
+  )
 }
 
 function MicIcon() {
@@ -78,6 +145,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   const { timeDomainData, isRunning, error, start, stop } = useAudioAnalyzer()
   const { detectedFreq, closestNote, centsDeviation } = usePitchDetector(timeDomainData)
   const metronome = useMetronome()
+  const mainRef = useRef<HTMLElement>(null)
+  const [heldString, setHeldString] = useState<StringTuning | null>(null)
 
   const autoDetectedString =
     detectedFreq !== null ? detectClosestString(detectedFreq, selectedInstrument) : null
@@ -100,12 +169,69 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     setLockedStringIndex(null)
   }
 
+  // Only the spoken result holds on to "Tuned"; the screen follows every reading.
+  const spokenLimit = activeString === heldString ? TUNED_RELEASE_CENTS : TUNED_CENTS
+  const inTuneString = rawCents !== null && Math.abs(rawCents) <= spokenLimit ? activeString : null
+  if (inTuneString !== heldString) setHeldString(inTuneString)
+
+  const tuningResult =
+    activeString !== null && tuneStatus !== null
+      ? `${spokenNote(activeString.name)}: ${inTuneString !== null ? 'Tuned' : tuneStatus}`
+      : ''
+  const spokenResults: Partial<Record<Mode, string>> = {
+    tuner: tuningResult,
+    'note-detector': spokenNote(closestNote ?? ''),
+  }
+
+  // Two header stop buttons fit a phone only as bare icons, packed closer at 320px.
+  const bothRunning = isRunning && metronome.isPlaying
+
+  // For buttons that disappear when pressed, which would drop focus to the body. A hidden
+  // element ignores focus(), so of the two microphone buttons the one on screen takes it.
+  const moveFocus = (selector: string) => {
+    mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => el.focus())
+  }
+
+  const stopFromHeader = (stopSound: () => void) => {
+    stopSound()
+    moveFocus('[role="tab"][aria-selected="true"]')
+  }
+
+  const retryMic = () => {
+    moveFocus('[aria-label="Start microphone"]')
+    void start()
+  }
+
+  const renderMicButton = (className: string) => (
+    <Button
+      onClick={isRunning ? stop : start}
+      variant={isRunning ? 'destructive' : 'default'}
+      size="lg"
+      className={`min-h-11 rounded-full font-mono text-xs tracking-widest uppercase ${className}`}
+      aria-label={isRunning ? 'Stop microphone' : 'Start microphone'}
+    >
+      {isRunning ? 'Stop' : 'Start'}
+    </Button>
+  )
+
+  const renderMetronomeButton = (className: string) => (
+    <Button
+      onClick={metronome.isPlaying ? metronome.stop : metronome.start}
+      variant={metronome.isPlaying ? 'destructive' : 'default'}
+      size="lg"
+      className={`min-h-11 rounded-full font-mono text-xs tracking-widest uppercase ${className}`}
+      aria-label={metronome.isPlaying ? 'Stop metronome' : 'Start metronome'}
+    >
+      {metronome.isPlaying ? 'Stop' : 'Start'}
+    </Button>
+  )
+
   const triggerCls =
-    'flex-1 min-h-11 rounded-md px-2 text-sm font-medium transition-all motion-reduce:transition-none sm:px-4'
+    'flex-1 min-h-11 rounded-md px-2 text-sm font-medium transition-all motion-reduce:transition-none md:px-4'
 
   return (
     <TooltipProvider>
-      <main className="relative flex min-h-screen flex-col bg-background">
+      <main ref={mainRef} className="relative flex min-h-screen flex-col bg-background">
         <div
           className="pointer-events-none fixed inset-0 -z-10"
           style={{
@@ -122,7 +248,9 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
           <header className="sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur-sm">
             <nav
               aria-label="Primary"
-              className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap"
+              className={`mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap ${
+                bothRunning ? 'max-[359px]:gap-x-2' : ''
+              }`}
             >
               <span className="shrink-0 font-mono text-xs font-semibold tracking-wider uppercase text-foreground">
                 Cy&apos;s Music
@@ -136,8 +264,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   Tuner
                 </TabsTrigger>
                 <TabsTrigger value="note-detector" variant="pills" className={triggerCls}>
-                  <span className="sm:hidden">Notes</span>
-                  <span className="hidden sm:inline">Note Detector</span>
+                  <span className="md:hidden">Notes</span>
+                  <span className="hidden md:inline">Note Detector</span>
                 </TabsTrigger>
                 <TabsTrigger value="metronome" variant="pills" className={triggerCls}>
                   Metronome
@@ -147,23 +275,42 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                 </TabsTrigger>
               </TabsList>
 
-              <div className="order-2 flex items-center gap-1.5 sm:order-3">
+              <div
+                className={`order-2 flex items-center gap-1.5 sm:order-3 ${
+                  bothRunning ? 'max-[359px]:gap-0.5' : ''
+                }`}
+              >
                 {isRunning && (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={stop}
+                    onClick={() => stopFromHeader(stop)}
                     aria-label="Live microphone — stop"
-                    className="min-h-11 gap-1.5 rounded-full border-accent/40 bg-accent-subtle px-3 font-mono text-xs text-accent-subtle-foreground hover:bg-accent-subtle/80 focus-visible:ring-2 focus-visible:ring-ring"
+                    className={HEADER_STOP}
                   >
                     <MicIcon />
-                    <span>Live</span>
+                    <span className={bothRunning ? 'max-[389px]:hidden' : ''}>Live</span>
+                  </Button>
+                )}
+                {metronome.isPlaying && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => stopFromHeader(metronome.stop)}
+                    aria-label={`Metronome at ${metronome.bpm} BPM — stop`}
+                    className={HEADER_STOP}
+                  >
+                    <MetronomeIcon />
+                    <span className={bothRunning ? 'max-lg:hidden' : ''}>{metronome.bpm}</span>
                   </Button>
                 )}
                 <Link
                   href="/guides"
-                  className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={`inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    bothRunning ? 'max-[359px]:px-1' : ''
+                  }`}
                 >
                   Guides
                 </Link>
@@ -174,8 +321,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
           {/* Tuner */}
           <TabsContent value="tuner" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8">
-              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
                 <div className="flex flex-col items-center gap-1">
                   <h1 className="text-xl font-semibold tracking-tight text-foreground">
                     Instrument Tuner
@@ -185,38 +332,55 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   </p>
                 </div>
 
-                <Select value={selectedInstrument.id} onValueChange={handleInstrumentChange}>
-                  <SelectTrigger className="min-h-11 w-40" aria-label="Instrument">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INSTRUMENTS.map((instrument) => (
-                      <SelectItem key={instrument.id} value={instrument.id}>
-                        {instrument.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="flex w-full items-center justify-center gap-3">
+                  <Select value={selectedInstrument.id} onValueChange={handleInstrumentChange}>
+                    <SelectTrigger className="min-h-11 w-40" aria-label="Instrument">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {INSTRUMENTS.map((instrument) => (
+                        <SelectItem key={instrument.id} value={instrument.id}>
+                          {instrument.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {renderMicButton(`w-24 shrink-0 px-4 ${PHONE_ONLY}`)}
+                </div>
 
-                <TunerGauge cents={clampedCents} />
-
-                <div className="flex flex-col items-center gap-1.5">
-                  <p
-                    className={`font-mono text-xl font-semibold tracking-widest ${
-                      tuneStatus === 'Tuned' ? ACCENT_TEXT : 'text-foreground/70'
+                {/* A microphone error takes the idle readout's place, so nothing moves. */}
+                <div className="grid w-full items-center">
+                  <div
+                    className={`col-start-1 row-start-1 flex flex-col items-center gap-4 [@media(max-width:639px),(max-height:479px)]:gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row [@media(min-width:480px)_and_(max-height:479px)]:justify-center ${
+                      error ? 'invisible' : ''
                     }`}
                   >
-                    {tuneStatus ?? '—'}
-                  </p>
-                  <span
-                    className={`inline-flex items-center rounded-full border px-3 py-1 font-mono text-xs tabular-nums ${
-                      tuneStatus === 'Tuned'
-                        ? 'border-accent/40 bg-accent-subtle text-accent-subtle-foreground'
-                        : 'border-border bg-surface-raised text-muted-foreground'
-                    }`}
-                  >
-                    {centsPill ?? '—¢'}
-                  </span>
+                    <TunerGauge cents={clampedCents} />
+
+                    <div className="flex w-36 flex-col items-center gap-1.5">
+                      <p
+                        className={`font-mono text-xl font-semibold tracking-widest ${
+                          tuneStatus === 'Tuned' ? ACCENT_TEXT : 'text-foreground/70'
+                        }`}
+                      >
+                        {tuneStatus ?? '—'}
+                      </p>
+                      <span
+                        className={`inline-flex items-center rounded-full border px-3 py-1 font-mono text-xs tabular-nums ${
+                          tuneStatus === 'Tuned'
+                            ? 'border-accent/40 bg-accent-subtle text-accent-subtle-foreground'
+                            : 'border-border bg-surface-raised text-muted-foreground'
+                        }`}
+                      >
+                        {centsPill ?? '—¢'}
+                      </span>
+                    </div>
+                  </div>
+                  {error && (
+                    <div className="col-start-1 row-start-1">
+                      <MicErrorAlert error={error} onRetry={retryMic} />
+                    </div>
+                  )}
                 </div>
 
                 <StringSelector
@@ -238,25 +402,15 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   </p>
                 </div>
 
-                {error && <MicErrorAlert error={error} onRetry={start} />}
-
-                <Button
-                  onClick={isRunning ? stop : start}
-                  variant={isRunning ? 'destructive' : 'default'}
-                  size="lg"
-                  className="min-h-11 w-32 rounded-full font-mono text-xs tracking-widest uppercase"
-                  aria-label={isRunning ? 'Stop microphone' : 'Start microphone'}
-                >
-                  {isRunning ? 'Stop' : 'Start'}
-                </Button>
+                {renderMicButton(`w-32 ${NOT_PHONE}`)}
               </div>
             </div>
           </TabsContent>
 
           {/* Note Detector */}
           <TabsContent value="note-detector" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8">
-              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
                 <div className="flex flex-col items-center gap-1">
                   <h1 className="text-xl font-semibold tracking-tight text-foreground">
                     Note Detector
@@ -266,43 +420,45 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   </p>
                 </div>
 
-                <div className="flex flex-col items-center gap-2">
-                  <p
-                    className={`text-[96px] font-bold leading-none tracking-tight tabular-nums transition-colors motion-reduce:transition-none ${
-                      closestNote ? 'text-foreground' : 'font-mono text-muted-foreground'
-                    }`}
+                <div className="grid w-full items-center">
+                  <div
+                    className={`col-start-1 row-start-1 flex flex-col items-center gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row ${error ? 'invisible' : ''}`}
                   >
-                    {closestNote ?? '—'}
-                  </p>
-                  <p className="font-mono text-2xl tabular-nums text-muted-foreground">
-                    {detectedFreq !== null ? `${detectedFreq.toFixed(1)} Hz` : '— Hz'}
-                  </p>
-                  {!closestNote && (
-                    <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
-                      Awaiting signal
+                    <p
+                      className={`text-center text-[96px] font-bold leading-none [@media(min-width:480px)_and_(max-height:479px)]:w-1/2 tracking-tight tabular-nums transition-colors motion-reduce:transition-none ${
+                        closestNote ? 'text-foreground' : 'font-mono text-muted-foreground'
+                      }`}
+                    >
+                      {closestNote ?? '—'}
                     </p>
+                    <div className="flex flex-col items-center gap-2 [@media(min-width:480px)_and_(max-height:479px)]:w-1/2">
+                      <p className="font-mono text-2xl tabular-nums text-muted-foreground">
+                        {detectedFreq !== null ? `${detectedFreq.toFixed(1)} Hz` : '— Hz'}
+                      </p>
+                      {/* Keeps its space when hidden, so the card doesn't jump as notes come and go. */}
+                      <p
+                        className={`font-mono text-xs tracking-widest uppercase text-muted-foreground ${closestNote ? 'invisible' : ''}`}
+                      >
+                        Awaiting signal
+                      </p>
+                    </div>
+                  </div>
+                  {error && (
+                    <div className="col-start-1 row-start-1">
+                      <MicErrorAlert error={error} onRetry={retryMic} />
+                    </div>
                   )}
                 </div>
 
-                {error && <MicErrorAlert error={error} onRetry={start} />}
-
-                <Button
-                  onClick={isRunning ? stop : start}
-                  variant={isRunning ? 'destructive' : 'default'}
-                  size="lg"
-                  className="min-h-11 w-32 rounded-full font-mono text-xs tracking-widest uppercase"
-                  aria-label={isRunning ? 'Stop microphone' : 'Start microphone'}
-                >
-                  {isRunning ? 'Stop' : 'Start'}
-                </Button>
+                {renderMicButton('w-32')}
               </div>
             </div>
           </TabsContent>
 
           {/* Metronome */}
           <TabsContent value="metronome" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8">
-              <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+              <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
                 <div className="flex flex-col items-center gap-1">
                   <h1 className="text-xl font-semibold tracking-tight text-foreground">
                     Metronome
@@ -313,12 +469,17 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                 </div>
 
                 {/* BPM display */}
-                <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
-                  {metronome.bpm}
-                </p>
-                <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
-                  BPM
-                </p>
+                <div className="flex items-center justify-center gap-3">
+                  <div className="flex w-36 flex-col items-center gap-6 [@media(max-width:639px),(max-height:479px)]:gap-1">
+                    <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
+                      {metronome.bpm}
+                    </p>
+                    <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+                      BPM
+                    </p>
+                  </div>
+                  {renderMetronomeButton(`w-24 shrink-0 px-4 ${PHONE_ONLY}`)}
+                </div>
 
                 {/* Beat dots */}
                 <MetronomeBeat
@@ -371,15 +532,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   >
                     Tap
                   </Button>
-                  <Button
-                    onClick={metronome.isPlaying ? metronome.stop : metronome.start}
-                    variant={metronome.isPlaying ? 'destructive' : 'default'}
-                    size="lg"
-                    className="min-h-11 w-28 rounded-full font-mono text-xs tracking-widest uppercase"
-                    aria-label={metronome.isPlaying ? 'Stop metronome' : 'Start metronome'}
-                  >
-                    {metronome.isPlaying ? 'Stop' : 'Start'}
-                  </Button>
+                  {renderMetronomeButton(`w-28 ${NOT_PHONE}`)}
                 </div>
               </div>
             </div>
@@ -392,6 +545,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
             </div>
           </TabsContent>
         </Tabs>
+        <SettledStatus message={spokenResults[mode] ?? ''} />
         {children}
         <footer className="border-t border-border px-6 py-6 text-center">
           <div className="flex items-center justify-center gap-4">
