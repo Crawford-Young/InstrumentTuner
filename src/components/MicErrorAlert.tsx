@@ -51,12 +51,13 @@ export function MicErrorAlert({ error, onRetry }: MicErrorAlertProps) {
       <AlertDescription>
         {message}
         {retryable && (
-          <>
+          // One unbreakable run, so the full stop can't wrap onto a line of its own.
+          <span className="whitespace-nowrap">
             <Button variant="link" size="sm" className={ALERT_LINK} onClick={onRetry}>
               Retry
             </Button>
             .
-          </>
+          </span>
         )}
       </AlertDescription>
     </Alert>
