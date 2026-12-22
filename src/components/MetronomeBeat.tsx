@@ -15,9 +15,10 @@ export function MetronomeBeat({ currentBeat, beatsPerMeasure, isPlaying }: Metro
         return (
           <div
             key={i}
+            role="img"
             aria-label={`Beat ${i + 1}${isAccent ? ' accent' : ''}`}
             className={[
-              'h-4 w-4 rounded-full transition-all duration-75',
+              'h-4 w-4 rounded-full transition-all duration-75 motion-reduce:transition-none motion-reduce:scale-100',
               isActive && isAccent
                 ? 'scale-125 bg-accent'
                 : isActive

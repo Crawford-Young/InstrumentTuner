@@ -10,6 +10,7 @@ type Action =
   | { type: 'SUBMIT'; answer: number }
   | { type: 'NEXT_ROUND'; target: number }
   | { type: 'REMATCH'; target: number }
+  | { type: 'RESET_TO_SETUP' }
 
 function freshMatch(mode: DuelMode, target: number): DuelState {
   return {
@@ -76,6 +77,9 @@ export function duelReducer(state: DuelState, action: Action): DuelState {
     case 'REMATCH':
       return freshMatch(state.mode, action.target)
 
+    case 'RESET_TO_SETUP':
+      return SETUP_STATE
+
     default:
       return state
   }
@@ -87,6 +91,7 @@ export interface DuelMatch {
   readonly submit: (answer: number) => void
   readonly nextRound: () => void
   readonly rematch: () => void
+  readonly resetToSetup: () => void
 }
 
 export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
@@ -102,6 +107,7 @@ export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
     [rng],
   )
   const rematch = useCallback(() => dispatch({ type: 'REMATCH', target: randomTarget(rng) }), [rng])
+  const resetToSetup = useCallback(() => dispatch({ type: 'RESET_TO_SETUP' }), [])
 
-  return { state, startMatch, submit, nextRound, rematch }
+  return { state, startMatch, submit, nextRound, rematch, resetToSetup }
 }

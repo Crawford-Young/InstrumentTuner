@@ -18,12 +18,13 @@ function sourceFiles(dir: string): string[] {
 
 // Any way a module can be pulled in: `from '...name'`, a side-effect `import '...name'`,
 // import(...) or require(...), with any quote style, a template literal, leading
-// /* block */ or // line comments inside the call, and an optional file extension.
-const COMMENTS = '(?:\\s|/\\*[\\s\\S]*?\\*/|//[^\\n]*\\n)*'
+// /* block */ or // line comments before the paren or specifier, and an optional file extension.
+// A block comment ends at its first `*/`: a lazy match could run past it and backtracks exponentially.
+const COMMENTS = '(?:\\s|/\\*(?:[^*]|\\*(?!/))*\\*/|//[^\\n]*\\n)*'
 function importOf(name: string): RegExp {
   const specifier = `['"\`][^'"\`]*${name}(?:/index)?(?:\\.[cm]?[jt]sx?)?['"\`]`
   return new RegExp(
-    `\\bfrom${COMMENTS}${specifier}|\\bimport${COMMENTS}${specifier}|\\b(?:import|require)\\s*\\(${COMMENTS}${specifier}`,
+    `\\bfrom${COMMENTS}${specifier}|\\bimport${COMMENTS}${specifier}|\\b(?:import|require)${COMMENTS}\\(${COMMENTS}${specifier}`,
   )
 }
 
@@ -49,6 +50,8 @@ describe('importOf', () => {
     'line comment before specifier in require': `require(// why\n '@/components/AdBanner')`,
     'whitespace before require paren': `require ('@/components/AdBanner')`,
     'whitespace before import paren': `import ('@/components/AdBanner')`,
+    'comment before import paren': `import /* c */ ('@/components/AdBanner')`,
+    'comment before require paren': `require // c\n ('@/components/AdBanner')`,
     'directory index': `import { AdBanner } from './AdBanner/index'`,
     'directory index with extension': `require('./AdBanner/index.tsx')`,
     '.tsx suffix': `import { AdBanner } from '@/components/AdBanner.tsx'`,
@@ -69,6 +72,7 @@ describe('importOf', () => {
   it('ignores other modules and bare mentions', () => {
     expect(`import x from '@/components/AdBannerFoo'`).not.toMatch(importOf('AdBanner'))
     expect(`// AdBanner is documented here`).not.toMatch(importOf('AdBanner'))
+    expect(`from /* a */ thing /* b */ './AdBanner'`).not.toMatch(importOf('AdBanner'))
   })
 })
 

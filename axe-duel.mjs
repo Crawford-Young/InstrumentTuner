@@ -6,22 +6,13 @@
 // Usage: start a server (pnpm dev or pnpm build && pnpm start), then
 //   node axe-duel.mjs [baseUrl]        (default http://localhost:3000)
 import { chromium } from '@playwright/test'
-import { createRequire } from 'module'
-import { readFileSync } from 'fs'
+import { axeSource } from './e2e/support/axe-source.mjs'
 
 const BASE_URL = process.argv[2] ?? 'http://localhost:3000'
 const THEMES = ['dark', 'light']
 // P2 guesses the far end of the range so rounds are rarely tied; a tie
 // (target 160) just costs another loop, and this cap bounds the loop.
 const MAX_ROUNDS = 20
-
-// axe-core is not a direct dependency; it arrives with eslint-config-next via
-// eslint-plugin-jsx-a11y. Resolve it through that chain so no CDN is needed.
-function axeSource() {
-  const fromConfig = createRequire(createRequire(import.meta.url).resolve('eslint-config-next'))
-  const fromA11y = createRequire(fromConfig.resolve('eslint-plugin-jsx-a11y'))
-  return readFileSync(fromA11y.resolve('axe-core/axe.min.js'), 'utf8')
-}
 
 const AXE = axeSource()
 

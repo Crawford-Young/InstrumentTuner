@@ -1,7 +1,7 @@
 import { vi, beforeEach } from 'vitest'
 
 // Import jest-dom matchers
-import '@testing-library/jest-dom'
+import '@testing-library/jest-dom/vitest'
 
 const mockGetFloatFrequencyData = vi.fn((array: Float32Array) => array.fill(-100))
 const mockGetFloatTimeDomainData = vi.fn((array: Float32Array) => array.fill(0))

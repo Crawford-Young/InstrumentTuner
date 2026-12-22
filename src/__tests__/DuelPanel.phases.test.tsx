@@ -47,6 +47,7 @@ function makeMatch(state: DuelState): DuelMatch {
     submit: vi.fn(),
     nextRound: vi.fn(),
     rematch: vi.fn(),
+    resetToSetup: vi.fn(),
   }
 }
 
@@ -87,12 +88,7 @@ describe('DuelPanel phases', () => {
     expect(screen.getByText(/20 gap × ×1 = 20 damage/)).toBeInTheDocument()
   })
 
-  it('renders victory for P2 and Exit reloads the page', async () => {
-    const reload = vi.fn()
-    Object.defineProperty(window, 'location', {
-      value: { reload },
-      writable: true,
-    })
+  it('renders victory for P2 and Exit calls resetToSetup', async () => {
     mockMatch = makeMatch({
       ...baseState,
       phase: 'victory',
@@ -102,6 +98,6 @@ describe('DuelPanel phases', () => {
     render(<DuelPanel />)
     expect(screen.getByText(/P2 wins/i)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /exit/i }))
-    expect(reload).toHaveBeenCalled()
+    expect(mockMatch.resetToSetup).toHaveBeenCalledOnce()
   })
 })

@@ -45,16 +45,17 @@ describe('TunerGauge', () => {
     expect(screen.getByText('+50¢')).toBeInTheDocument()
   })
 
-  it('needle has green color class when in tune (|cents| <= 5)', () => {
+  it('needle has semantic accent color class when in tune (|cents| <= 5)', () => {
     const { container } = render(<TunerGauge cents={3} />)
     const needle = container.querySelector('line')
-    expect(needle?.getAttribute('class')).toContain('text-green-500')
+    expect(needle?.getAttribute('class')).toContain('text-accent')
+    expect(needle?.getAttribute('class')).toContain('text-emerald-700')
   })
 
-  it('needle does not have green color class when out of tune', () => {
+  it('needle does not have semantic accent color class when out of tune', () => {
     const { container } = render(<TunerGauge cents={20} />)
     const needle = container.querySelector('line')
-    expect(needle?.getAttribute('class')).not.toContain('text-green-500')
+    expect(needle?.getAttribute('class')).not.toContain('text-accent')
   })
 
   it('clamps cents outside ±50 without throwing', () => {

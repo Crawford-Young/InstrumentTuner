@@ -26,5 +26,7 @@ describe('HealthBar', () => {
     const bar = screen.getByRole('progressbar', { name: /P1 health/i })
     expect(bar).toHaveAttribute('aria-valuenow', '40')
     expect(bar).toHaveAttribute('aria-valuemax', '160')
+    expect(bar.className).toContain('bg-surface-raised')
+    expect(screen.getByTestId('health-fill').className).toContain('motion-reduce:transition-none')
   })
 })
