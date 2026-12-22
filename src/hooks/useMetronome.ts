@@ -2,13 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { closeAfterClicks, resumeContext, scheduleClick, type ClickHandle } from '@/lib/audio/click'
-import {
-  addTap,
-  averageBpmFromTaps,
-  secondsPerBeat,
-  TAP_PAUSE_MS,
-  type TapEvent,
-} from '@/lib/tempo'
+import { averageBpmFromTaps, secondsPerBeat, type TapEvent } from '@/lib/tempo'
 
 const MS_PER_SEC = 1000
 const LOOKAHEAD_MS = 25
@@ -19,6 +13,8 @@ const HIDDEN_SCHEDULE_AHEAD_SEC = 2
 // A beat this late still sounds on time; a later one is skipped.
 const MAX_LATENESS_SEC = 0.02
 const MAX_TAP_COUNT = 5
+// Two beats at the slowest tempo: a longer gap between taps is a pause.
+const TAP_PAUSE_MS = 3000
 // A gap this many beats long means a missed beat, so the taps before it no longer count.
 const MISSED_BEAT_RATIO = 1.75
 const MIN_BPM = 40
@@ -33,9 +29,10 @@ interface Beat {
   readonly index: number
 }
 
-interface ScheduledBeat extends Beat {
-  readonly click: ClickHandle
-  readonly visualTimeout: ReturnType<typeof setTimeout>
+interface PastOrQueuedBeat extends Beat {
+  /** Missing if the beat was skipped. */
+  readonly click?: ClickHandle
+  readonly visualTimeout?: ReturnType<typeof setTimeout>
 }
 
 export interface MetronomeState {
@@ -58,82 +55,99 @@ export function useMetronome(): MetronomeState {
 
   const contextRef = useRef<AudioContext | null>(null)
   const schedulerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // The last beat that sounded, if any, then the ones still to sound.
-  const scheduledRef = useRef<ScheduledBeat[]>([])
+  // The last beat that sounded or was skipped, if any, then the ones still to sound.
+  const beatsRef = useRef<PastOrQueuedBeat[]>([])
   const nextBeatRef = useRef<Beat>({ time: 0, index: 0 })
   const bpmRef = useRef(DEFAULT_BPM)
   const beatsPerMeasureRef = useRef(DEFAULT_BEATS)
   const tapsRef = useRef<readonly number[]>([])
 
-  const scheduleBeats = useCallback(function scheduleBeats(ctx: AudioContext) {
-    resumeContext(ctx)
-
-    const scheduled = scheduledRef.current
-    while (scheduled.length > 1 && !scheduled[1].click.isPending()) scheduled.shift()
-
-    const now = ctx.currentTime
-    const advance = (): void => {
-      const { time, index } = nextBeatRef.current
-      nextBeatRef.current = {
-        time: time + secondsPerBeat(bpmRef.current),
-        index: (index + 1) % beatsPerMeasureRef.current,
-      }
+  const addNextBeat = useCallback((sound: Omit<PastOrQueuedBeat, keyof Beat> = {}) => {
+    const { time, index } = nextBeatRef.current
+    beatsRef.current.push({ time, index, ...sound })
+    nextBeatRef.current = {
+      time: time + secondsPerBeat(bpmRef.current),
+      index: (index + 1) % beatsPerMeasureRef.current,
     }
-    // Beats missed while the page was frozen or throttled would otherwise all sound at once.
-    while (nextBeatRef.current.time < now - MAX_LATENESS_SEC) advance()
-    const ahead = document.hidden ? HIDDEN_SCHEDULE_AHEAD_SEC : SCHEDULE_AHEAD_SEC
-    while (nextBeatRef.current.time < now + ahead) {
-      const { time, index } = nextBeatRef.current
-      scheduled.push({
-        time,
-        index,
-        click: scheduleClick(ctx, time, index === 0),
-        visualTimeout: setTimeout(() => setCurrentBeat(index), (time - now) * MS_PER_SEC),
-      })
-      advance()
-    }
-
-    schedulerRef.current = setTimeout(scheduleBeats, LOOKAHEAD_MS, ctx)
   }, [])
+
+  /** Beats missed while the page was frozen or throttled would otherwise all sound at once. */
+  const skipMissedBeats = useCallback(
+    (now: number) => {
+      while (nextBeatRef.current.time < now - MAX_LATENESS_SEC) addNextBeat()
+    },
+    [addNextBeat],
+  )
+
+  const scheduleBeats = useCallback(
+    function scheduleBeats(ctx: AudioContext) {
+      resumeContext(ctx)
+
+      const now = ctx.currentTime
+      skipMissedBeats(now)
+      const beats = beatsRef.current
+      while (beats.length > 1 && !beats[1].click?.isPending()) beats.shift()
+
+      const ahead = document.hidden ? HIDDEN_SCHEDULE_AHEAD_SEC : SCHEDULE_AHEAD_SEC
+      while (nextBeatRef.current.time < now + ahead) {
+        const { time, index } = nextBeatRef.current
+        addNextBeat({
+          click: scheduleClick(ctx, time, index === 0),
+          visualTimeout: setTimeout(() => setCurrentBeat(index), (time - now) * MS_PER_SEC),
+        })
+      }
+
+      schedulerRef.current = setTimeout(scheduleBeats, LOOKAHEAD_MS, ctx)
+    },
+    [addNextBeat, skipMissedBeats],
+  )
 
   /** Cancel the beats that have not sounded, so the first of them is the next beat again. */
   const unschedule = useCallback(() => {
     if (schedulerRef.current !== null) clearTimeout(schedulerRef.current)
     schedulerRef.current = null
 
-    const scheduled = scheduledRef.current
-    for (let beat = scheduled.at(-1); beat?.click.cancel(); beat = scheduled.at(-1)) {
+    const beats = beatsRef.current
+    for (let beat = beats.at(-1); beat?.click?.cancel(); beat = beats.at(-1)) {
       clearTimeout(beat.visualTimeout)
       nextBeatRef.current = beat
-      scheduled.pop()
+      beats.pop()
     }
   }, [])
 
-  /** While playing, replace the next beat with what `revise` makes of it. */
-  const reviseNextBeat = useCallback(
-    (revise: (next: Beat, now: number) => Beat) => {
+  /**
+   * Make a change that applies from the next beat. `change` gets the last beat, heard or skipped,
+   * if there is one since Start, and returns what is different about the next.
+   */
+  const changeNextBeat = useCallback(
+    (change: (now: number, last?: PastOrQueuedBeat) => Partial<Beat>) => {
       const ctx = contextRef.current
-      if (!ctx || schedulerRef.current === null) return
+      if (!ctx || schedulerRef.current === null) {
+        change(0)
+        return
+      }
+      const now = ctx.currentTime
       unschedule()
-      nextBeatRef.current = revise(nextBeatRef.current, ctx.currentTime)
+      // Before the change, so that they are counted at the old tempo.
+      skipMissedBeats(now)
+      nextBeatRef.current = { ...nextBeatRef.current, ...change(now, beatsRef.current.at(-1)) }
       scheduleBeats(ctx)
     },
-    [scheduleBeats, unschedule],
+    [scheduleBeats, skipMissedBeats, unschedule],
   )
 
   useEffect(() => {
-    // The next tick may already be a second away, so fill the queue now.
-    const fillQueue = (): void => {
-      if (document.hidden) reviseNextBeat((next) => next)
-    }
-    document.addEventListener('visibilitychange', fillQueue)
-    return () => document.removeEventListener('visibilitychange', fillQueue)
-  }, [reviseNextBeat])
+    // Hiding: the next tick may already be a second away, so fill the queue now. Coming back: the
+    // audio may have been interrupted, so time the lights again.
+    const requeue = (): void => changeNextBeat(() => ({}))
+    document.addEventListener('visibilitychange', requeue)
+    return () => document.removeEventListener('visibilitychange', requeue)
+  }, [changeNextBeat])
 
   const stop = useCallback(() => {
     unschedule()
-    scheduledRef.current.forEach((beat) => clearTimeout(beat.visualTimeout))
-    scheduledRef.current = []
+    beatsRef.current.forEach((beat) => clearTimeout(beat.visualTimeout))
+    beatsRef.current = []
     setIsPlaying(false)
     setCurrentBeat(0)
   }, [unschedule])
@@ -162,16 +176,14 @@ export function useMetronome(): MetronomeState {
   const setBpm = useCallback(
     (value: number) => {
       const newBpm = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(value)))
-      bpmRef.current = newBpm
       setBpmState(newBpm)
-      // The new tempo counts from the last beat heard; if its next beat is already due, play it now.
-      reviseNextBeat((next, now) => {
-        const last = scheduledRef.current.at(-1)
-        if (!last) return next
-        return { ...next, time: Math.max(last.time + secondsPerBeat(newBpm), now) }
+      // The new tempo counts from the last beat; if its next beat is already due, play it now.
+      changeNextBeat((now, last) => {
+        bpmRef.current = newBpm
+        return last ? { time: Math.max(last.time + secondsPerBeat(newBpm), now) } : {}
       })
     },
-    [reviseNextBeat],
+    [changeNextBeat],
   )
 
   const setBeatsPerMeasure = useCallback(
@@ -179,19 +191,22 @@ export function useMetronome(): MetronomeState {
       beatsPerMeasureRef.current = n
       setBeatsPerMeasureState(n)
       // The next beat starts the new measure, unless a downbeat has just sounded: that one did.
-      reviseNextBeat((next) => ({ ...next, index: next.index === 1 ? 1 : 0 }))
+      changeNextBeat((_now, last) => ({ index: last?.click && last.index === 0 ? 1 : 0 }))
     },
-    [reviseNextBeat],
+    [changeNextBeat],
   )
 
   const tapTempo = useCallback(
     (event: TapEvent) => {
-      const tappedSoFar = averageBpmFromTaps(tapsRef.current)
-      const maxGapMs =
+      const taps = tapsRef.current
+      const tappedSoFar = averageBpmFromTaps(taps)
+      const missedBeatMs =
         tappedSoFar === null
           ? TAP_PAUSE_MS
           : MISSED_BEAT_RATIO * secondsPerBeat(tappedSoFar) * MS_PER_SEC
-      tapsRef.current = addTap(tapsRef.current, event.timeStamp, maxGapMs).slice(-MAX_TAP_COUNT)
+      const gapMs = event.timeStamp - (taps.at(-1) ?? event.timeStamp)
+      const isNewRun = gapMs > Math.min(missedBeatMs, TAP_PAUSE_MS)
+      tapsRef.current = [...(isNewRun ? [] : taps), event.timeStamp].slice(-MAX_TAP_COUNT)
 
       const tapped = averageBpmFromTaps(tapsRef.current)
       if (tapped !== null) setBpm(tapped)

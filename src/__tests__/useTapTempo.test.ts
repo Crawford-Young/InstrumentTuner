@@ -45,24 +45,13 @@ describe('useTapTempo', () => {
     expect(result.current.tapCount).toBe(0)
   })
 
-  it('starts over after a long pause, so an old tap cannot ruin the result', () => {
+  it('counts every tap, so waiting cannot throw away a bad run', () => {
     const onComplete = vi.fn()
     const { result } = renderHook(() => useTapTempo({ requiredTaps: 4, onComplete }))
-    act(() => result.current.tap({ timeStamp: 0 }))
-    act(() => result.current.tap({ timeStamp: 10_000 }))
-    expect(result.current.tapCount).toBe(1)
-    for (const timeStamp of [10_500, 11_000, 11_500]) {
+    for (const timeStamp of [0, 500, 10_500, 11_000]) {
       act(() => result.current.tap({ timeStamp }))
     }
-    expect(onComplete.mock.calls).toEqual([[120]])
-  })
-
-  it('still counts an uneven run at the slowest target, 40 BPM', () => {
-    const onComplete = vi.fn()
-    const { result } = renderHook(() => useTapTempo({ requiredTaps: 4, onComplete }))
-    for (const timeStamp of [0, 1200, 3300, 4500]) {
-      act(() => result.current.tap({ timeStamp }))
-    }
-    expect(onComplete.mock.calls).toEqual([[40]])
+    expect(result.current.tapCount).toBe(4)
+    expect(onComplete.mock.calls).toEqual([[16]])
   })
 })

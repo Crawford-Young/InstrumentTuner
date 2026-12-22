@@ -258,6 +258,14 @@ describe('useMetronome', () => {
     ])
   })
 
+  it('tapTempo starts over after 3 s, however slow the taps before', () => {
+    expect(tapWithGaps([0, 2900, 4900, 500, 500])).toEqual([120, 40, 40, 120, 120])
+  })
+
+  it('tapTempo forgets all but the last five taps', () => {
+    expect(tapWithGaps([0, 600, 600, 600, 600, 500, 500, 500, 500]).at(-1)).toBe(120)
+  })
+
   it('start reuses existing AudioContext on second call', () => {
     const { result } = renderHook(() => useMetronome())
     act(() => {

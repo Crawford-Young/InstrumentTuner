@@ -289,6 +289,53 @@ describe('after a freeze', () => {
     after.forEach((click) => expect(click.time).toBeGreaterThanOrEqual(click.scheduledAt))
   })
 
+  // The browser can deliver a click before the scheduler's overdue timer.
+  it.each([
+    { ms: 1000, expected: '0* 0.5 1 2.5* 3 3.5 4*' },
+    { ms: 1500, expected: '0* 0.5 1 3* 3.5 4 4.5*' },
+    { ms: 2000, expected: '0* 0.5 1 3.5* 4 4.5 5*' },
+  ])('starts a new time signature on the next grid beat after $ms ms', ({ ms, expected }) => {
+    const metronome = startAt(120)
+    advance(1100)
+    freeze(ms)
+    act(() => metronome.current.setBeatsPerMeasure(3))
+    advance(1950)
+    expect(score()).toBe(expected)
+  })
+
+  it.each([
+    { ms: 1500, bpm: 60, expected: '0* 0.5 1 3.5 4.5' },
+    { ms: 1500, bpm: 120, expected: '0* 0.5 1 3 3.5 4* 4.5' },
+    { ms: 2000, bpm: 60, expected: '0* 0.5 1 4 5*' },
+  ])('counts a change to $bpm BPM from the last grid beat after $ms ms', (testCase) => {
+    const metronome = startAt(120)
+    advance(1100)
+    freeze(testCase.ms)
+    act(() => metronome.current.setBpm(testCase.bpm))
+    advance(1950)
+    expect(score()).toBe(testCase.expected)
+  })
+
+  it('stays on the grid when the tempo is set again once the beats were skipped', () => {
+    const metronome = startAt(40)
+    advance(1600)
+    freeze(3100)
+    advance(100)
+    act(() => metronome.current.setBpm(40))
+    advance(3000)
+    expect(score()).toBe('0* 1.5 6* 7.5')
+  })
+
+  it('does not count a downbeat nobody heard as the first of a new measure', () => {
+    const metronome = startAt(120)
+    advance(1600)
+    freeze(700)
+    advance(50)
+    act(() => metronome.current.setBeatsPerMeasure(3))
+    advance(1700)
+    expect(score()).toBe('0* 0.5 1 1.5 2.5* 3 3.5 4*')
+  })
+
   it('still plays a beat it is only a few milliseconds late for', () => {
     startAt(120)
     advance(400)
@@ -353,6 +400,14 @@ describe('changing the tempo while playing', () => {
     act(() => metronome.current.setBpm(to))
     advance(expected.endsWith('*') ? 900 : 1000)
     expect(score()).toBe(expected)
+  })
+
+  it('does not light a beat that was put off', () => {
+    const metronome = startAt(120)
+    advance(1450)
+    act(() => metronome.current.setBpm(60))
+    advance(400)
+    expect(metronome.current.currentBeat).toBe(2)
   })
 
   it('plays at once when the new interval has already passed', () => {
@@ -425,6 +480,26 @@ describe('one scheduler', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('lights nothing once stopped, not even for a click too close to cancel', () => {
+    const metronome = startAt(120)
+    advance(1498)
+    act(() => metronome.current.stop())
+    advance(100)
+    expect(metronome.current.currentBeat).toBe(0)
+  })
+
+  it('counts nothing from before Stop', () => {
+    const metronome = startAt(120)
+    advance(700)
+    act(() => metronome.current.stop())
+    contexts[0].state = 'suspended'
+    act(() => metronome.current.start())
+    act(() => metronome.current.setBpm(60))
+    contexts[0].state = 'running'
+    advance(1100)
+    expect(score()).toBe('0* 0.5 0.7* 1.7')
+  })
+
   it('forgets the timers of beats already shown', () => {
     const metronome = startAt(240)
     advance(60_000)
@@ -451,6 +526,21 @@ describe('a context that is not running', () => {
     initialState = state
     startAt(120)
     expect(contexts[0].resume).toHaveBeenCalled()
+  })
+
+  it('lights the beats heard after an interruption while hidden', () => {
+    const metronome = startAt(240)
+    advance(1100)
+    setHidden(true)
+    contexts[0].state = 'interrupted'
+    advance(3000)
+    contexts[0].state = 'running'
+    setHidden(false)
+    // The clock stood at 1.1 s, so these are the beats at 1.25, 1.5, 1.75 and 2 s.
+    for (const beat of [1, 2, 3, 0]) {
+      advance(beat === 1 ? 200 : 250)
+      expect(metronome.current.currentBeat).toBe(beat)
+    }
   })
 
   it('is resumed when it is interrupted mid-play', () => {

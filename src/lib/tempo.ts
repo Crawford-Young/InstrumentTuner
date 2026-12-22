@@ -1,9 +1,6 @@
 const SEC_PER_MIN = 60
 const MS_PER_MIN = 60_000
 
-/** Two beats at 40 BPM, the slowest tempo on offer: a longer gap between taps is a pause. */
-export const TAP_PAUSE_MS = 3000
-
 /** What a tap needs from its event. Its time is on a clock that system clock changes don't move. */
 export interface TapEvent {
   readonly timeStamp: number
@@ -11,16 +8,6 @@ export interface TapEvent {
 
 export function secondsPerBeat(bpm: number): number {
   return SEC_PER_MIN / bpm
-}
-
-/** `taps` followed by `tap` (ms), or `tap` alone if it comes more than `maxGapMs` after the last. */
-export function addTap(
-  taps: readonly number[],
-  tap: number,
-  maxGapMs: number = TAP_PAUSE_MS,
-): readonly number[] {
-  const last = taps.at(-1) ?? tap
-  return tap - last > maxGapMs ? [tap] : [...taps, tap]
 }
 
 /**
