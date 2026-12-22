@@ -1,18 +1,24 @@
-import type { Metadata } from 'next'
+import type { Metadata, ResolvingMetadata } from 'next'
 import Link from 'next/link'
 import { GUIDES, guidePath, type GuideMeta } from '@/lib/guides'
 
-export const metadata: Metadata = {
-  title: 'Guides | Instrument Tuner',
-  description: 'Guides on tuning, reading a chromatic tuner, and keeping time.',
-  alternates: { canonical: '/guides' },
-  openGraph: {
-    url: '/guides',
+export async function generateMetadata(
+  _props: unknown,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return {
     title: 'Guides | Instrument Tuner',
     description: 'Guides on tuning, reading a chromatic tuner, and keeping time.',
-    siteName: 'Instrument Tuner',
-    type: 'website',
-  },
+    alternates: { canonical: '/guides' },
+    openGraph: {
+      url: '/guides',
+      title: 'Guides | Instrument Tuner',
+      description: 'Guides on tuning, reading a chromatic tuner, and keeping time.',
+      siteName: 'Instrument Tuner',
+      type: 'website',
+      images: (await parent).openGraph?.images,
+    },
+  }
 }
 
 const CATEGORY_LABELS: Readonly<Record<GuideMeta['category'], string>> = {

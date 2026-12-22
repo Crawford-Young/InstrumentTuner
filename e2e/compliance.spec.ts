@@ -1,6 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type APIRequestContext } from '@playwright/test'
+import type { MetadataRoute } from 'next'
 
-import { SITE_URL } from '@/lib/site-routes'
+import { SITE_URL, siteRoutes } from '@/lib/site-routes'
 
 const PUBLISHER_LINE = 'google.com, pub-4628379278051632, DIRECT, f08c47fec0942fa0'
 
@@ -75,3 +76,100 @@ for (const route of CANONICAL_ROUTES) {
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', expected)
   })
 }
+
+interface ImageSize {
+  readonly width: number
+  readonly height: number
+}
+
+const SHARE_IMAGE_SIZE: ImageSize = { width: 1200, height: 630 }
+const APPLE_ICON_SIZE: ImageSize = { width: 180, height: 180 }
+
+// Reads the served tags, not the DOM: share crawlers don't run scripts.
+function metaContent(html: string, key: string): string | undefined {
+  return html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`))?.[1]
+}
+
+async function expectPng(request: APIRequestContext, url: string, size: ImageSize): Promise<void> {
+  const response = await request.get(url)
+  expect(response.status(), url).toBe(200)
+  expect(response.headers()['content-type'], url).toBe('image/png')
+  const body = await response.body()
+  // PNG IHDR: width and height are the big-endian words at bytes 16 and 20.
+  expect({ width: body.readUInt32BE(16), height: body.readUInt32BE(20) }, url).toEqual(size)
+}
+
+for (const route of siteRoutes()) {
+  test(`${route} serves the share image as og:image and twitter:image`, async ({
+    request,
+    baseURL,
+  }) => {
+    const response = await request.get(route)
+    const html = await response.text()
+    // `next dev` points social images at itself; a build uses metadataBase.
+    const isDev = response.headers()['content-security-policy-report-only'].includes('unsafe-eval')
+    const origin = isDev ? new URL(baseURL!).origin : SITE_URL
+
+    for (const prefix of ['og', 'twitter']) {
+      const image = metaContent(html, `${prefix}:image`)
+      expect(image, `${prefix}:image`).toBeDefined()
+      const url = new URL(image!)
+      expect(url.origin).toBe(origin)
+      expect(metaContent(html, `${prefix}:image:alt`)).toContain('Cy&#x27;s Music')
+      expect(metaContent(html, `${prefix}:image:type`)).toBe('image/png')
+      expect(metaContent(html, `${prefix}:image:width`)).toBe(String(SHARE_IMAGE_SIZE.width))
+      expect(metaContent(html, `${prefix}:image:height`)).toBe(String(SHARE_IMAGE_SIZE.height))
+      await expectPng(request, url.pathname + url.search, SHARE_IMAGE_SIZE)
+    }
+    expect(metaContent(html, 'twitter:card')).toBe('summary_large_image')
+  })
+}
+
+test('the apple touch icon is linked and served at 180x180', async ({ page, request }) => {
+  await page.goto('/')
+  const href = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')
+  await expectPng(request, href!, APPLE_ICON_SIZE)
+})
+
+test('the web manifest is linked and every icon it lists is served', async ({ page, request }) => {
+  await page.goto('/guides')
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href')
+  const response = await request.get(href!)
+  expect(response.headers()['content-type']).toContain('application/manifest+json')
+  const { icons } = (await response.json()) as MetadataRoute.Manifest
+  expect(icons).toHaveLength(3)
+  for (const icon of icons!) {
+    const [width, height] = icon.sizes!.split('x').map(Number)
+    await expectPng(request, icon.src, { width, height })
+  }
+})
+
+// Android may crop a maskable icon to a circle of 80% of its width: everything
+// outside that circle must be plain background.
+test('the maskable icon keeps its artwork inside the safe zone', async ({ page }) => {
+  await page.goto('/privacy')
+  const strayPixels = await page.evaluate(async () => {
+    const manifest = await (await fetch('/manifest.webmanifest')).json()
+    const icon = manifest.icons.find((entry: { purpose?: string }) => entry.purpose === 'maskable')
+    const image = new Image()
+    image.src = icon.src
+    await image.decode()
+    const { width } = image
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = width
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, width, width)
+    const background = data.slice(0, 3)
+    let stray = 0
+    for (let y = 0; y < width; y++) {
+      for (let x = 0; x < width; x++) {
+        if (Math.hypot(x + 0.5 - width / 2, y + 0.5 - width / 2) <= width * 0.4) continue
+        const at = (y * width + x) * 4
+        if (background.some((channel, i) => data[at + i] !== channel)) stray++
+      }
+    }
+    return stray
+  })
+  expect(strayPixels).toBe(0)
+})

@@ -1,17 +1,23 @@
-import type { Metadata } from 'next'
+import type { Metadata, ResolvingMetadata } from 'next'
 import Link from 'next/link'
 
-export const metadata: Metadata = {
-  title: 'Privacy Policy | Instrument Tuner',
-  description: 'What music.crawfordyoung.dev collects, why, and what you can do about it.',
-  alternates: { canonical: '/privacy' },
-  openGraph: {
-    url: '/privacy',
+export async function generateMetadata(
+  _props: unknown,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  return {
     title: 'Privacy Policy | Instrument Tuner',
     description: 'What music.crawfordyoung.dev collects, why, and what you can do about it.',
-    siteName: 'Instrument Tuner',
-    type: 'website',
-  },
+    alternates: { canonical: '/privacy' },
+    openGraph: {
+      url: '/privacy',
+      title: 'Privacy Policy | Instrument Tuner',
+      description: 'What music.crawfordyoung.dev collects, why, and what you can do about it.',
+      siteName: 'Instrument Tuner',
+      type: 'website',
+      images: (await parent).openGraph?.images,
+    },
+  }
 }
 
 const EFFECTIVE_DATE = 'July 28, 2026'

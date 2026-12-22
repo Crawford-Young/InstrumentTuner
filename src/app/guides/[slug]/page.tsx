@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, ResolvingMetadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { GUIDES, guidePath, type GuideMeta } from '@/lib/guides'
@@ -27,7 +27,10 @@ function findGuide(slug: string): GuideMeta | undefined {
   return GUIDES.find((guide) => guide.slug === slug)
 }
 
-export async function generateMetadata({ params }: GuidePageProps): Promise<Metadata> {
+export async function generateMetadata(
+  { params }: GuidePageProps,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
   const { slug } = await params
   const guide = findGuide(slug)
   if (!guide) return {}
@@ -42,6 +45,7 @@ export async function generateMetadata({ params }: GuidePageProps): Promise<Meta
       description: guide.description,
       siteName: 'Instrument Tuner',
       type: 'article',
+      images: (await parent).openGraph?.images,
     },
   }
 }
