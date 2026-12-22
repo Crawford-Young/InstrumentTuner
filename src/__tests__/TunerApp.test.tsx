@@ -50,7 +50,7 @@ describe('TunerApp', () => {
     const user = userEvent.setup()
     render(<TunerApp />)
 
-    const pill = screen.getByRole('button', { name: 'Stop active microphone' })
+    const pill = screen.getByRole('button', { name: 'Live microphone — stop' })
     expect(pill).toBeInTheDocument()
     await user.click(pill)
     expect(mockAnalyzer.stop).toHaveBeenCalledOnce()

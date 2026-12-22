@@ -154,7 +154,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                     variant="outline"
                     size="sm"
                     onClick={stop}
-                    aria-label="Stop active microphone"
+                    aria-label="Live microphone — stop"
                     className="min-h-11 gap-1.5 rounded-full border-accent/40 bg-accent-subtle px-3 font-mono text-xs text-accent-subtle-foreground hover:bg-accent-subtle/80 focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <MicIcon />
