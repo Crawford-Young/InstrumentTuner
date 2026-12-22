@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
-import { scheduleClick } from '@/lib/audio/click'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { closeAfterClicks, scheduleClick, type ClickHandle } from '@/lib/audio/click'
 import { averageBpmFromTaps } from '@/lib/tempo'
 
 const LOOKAHEAD_MS = 25
@@ -34,6 +34,7 @@ export function useMetronome(): MetronomeState {
   const contextRef = useRef<AudioContext | null>(null)
   const schedulerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const visualTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([])
+  const pendingClicksRef = useRef<ClickHandle[]>([])
   const nextTickTimeRef = useRef(0)
   const beatCountRef = useRef(0)
   const bpmRef = useRef(bpm)
@@ -48,9 +49,11 @@ export function useMetronome(): MetronomeState {
     /* v8 ignore next */
     if (!ctx) return
 
+    pendingClicksRef.current = pendingClicksRef.current.filter((click) => click.isPending())
+
     while (nextTickTimeRef.current < ctx.currentTime + SCHEDULE_AHEAD_SEC) {
       const beatIndex = beatCountRef.current % beatsPerMeasureRef.current
-      scheduleClick(ctx, nextTickTimeRef.current, beatIndex === 0)
+      pendingClicksRef.current.push(scheduleClick(ctx, nextTickTimeRef.current, beatIndex === 0))
 
       const delay = Math.max(0, (nextTickTimeRef.current - ctx.currentTime) * 1000)
       const t = setTimeout(() => setCurrentBeat(beatIndex), delay)
@@ -75,16 +78,33 @@ export function useMetronome(): MetronomeState {
     scheduleBeats()
   }, [scheduleBeats])
 
-  const stop = useCallback(() => {
+  const silence = useCallback(() => {
     if (schedulerRef.current !== null) {
       clearTimeout(schedulerRef.current)
       schedulerRef.current = null
     }
     visualTimeoutsRef.current.forEach(clearTimeout)
     visualTimeoutsRef.current = []
+    pendingClicksRef.current.forEach((click) => click.cancel())
+    pendingClicksRef.current = []
+  }, [])
+
+  const stop = useCallback(() => {
+    silence()
     setIsPlaying(false)
     setCurrentBeat(0)
-  }, [])
+  }, [silence])
+
+  useEffect(
+    () => () => {
+      silence()
+      if (!contextRef.current) return
+      closeAfterClicks(contextRef.current)
+      // A closed context cannot be restarted; StrictMode remounts with these same refs.
+      contextRef.current = null
+    },
+    [silence],
+  )
 
   const setBpm = useCallback((value: number) => {
     setBpmState(Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(value))))
