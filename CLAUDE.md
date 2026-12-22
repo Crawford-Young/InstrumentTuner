@@ -34,6 +34,8 @@
 
 Production is still Vercel. `apphosting.yaml` prepares Firebase App Hosting (Cloud Run underneath): scale-to-zero, no env block. When the backend is created, put the two AdSense ids in `apphosting.production.yaml` or the production backend settings (availability BUILD + RUNTIME) so ads stay off everywhere else. `engines.node` is `>=22` because App Hosting supports Node 22+.
 
+Vercel builds only `main` and `preview/**` branches (`git.deploymentEnabled` in `vercel.json`): every project on the account shares 100 deployments a day. Push a commit to `preview/<topic>` when someone needs a preview link.
+
 ## Content-Security-Policy
 
 `src/lib/csp.ts` builds the policy and `next.config.ts` serves it on every route as **`Content-Security-Policy-Report-Only`** (#27). It is an observation tool only: there is no `report-uri`/`report-to`, so violations appear only in the console of whoever has devtools open, and nothing is collected.
