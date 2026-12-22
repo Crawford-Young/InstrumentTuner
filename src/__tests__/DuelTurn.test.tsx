@@ -44,7 +44,7 @@ describe('DuelTurn', () => {
         mode="tap"
         target={120}
         onSubmit={vi.fn()}
-        tapTempo={{ tapCount: 2, tap, reset: vi.fn() }}
+        useTapTempoImpl={() => ({ tapCount: 2, tap, reset: vi.fn() })}
       />,
     )
     await userEvent.click(screen.getByRole('button', { name: /ready/i }))

@@ -29,7 +29,6 @@ export function DuelPanel({ match }: DuelPanelProps): ReactElement {
   const turn = {
     mode: state.mode,
     target: state.target,
-    tapTempo: match.tapTempo,
     guess: state.guess,
     listensLeft: state.listensLeft,
     onGuess: match.setGuess,

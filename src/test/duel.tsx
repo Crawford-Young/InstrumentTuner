@@ -9,14 +9,13 @@ export function PanelWithMatch(): ReactElement {
 }
 
 type TurnWithMatchProps = Pick<DuelTurnProps, 'player' | 'mode' | 'target' | 'onSubmit'> &
-  Partial<Pick<DuelTurnProps, 'tapTempo' | 'useTempoPlaybackImpl'>>
+  Partial<Pick<DuelTurnProps, 'useTapTempoImpl' | 'useTempoPlaybackImpl'>>
 
-/** DuelTurn with its progress (taps, guess, listens) held by a real match. */
+/** DuelTurn with its progress (guess, listens) held by a real match. */
 export function TurnWithMatch(props: TurnWithMatchProps): ReactElement {
-  const { state, tapTempo, setGuess, spendListen } = useDuelMatch()
+  const { state, setGuess, spendListen } = useDuelMatch()
   return (
     <DuelTurn
-      tapTempo={tapTempo}
       guess={state.guess}
       listensLeft={state.listensLeft}
       onGuess={setGuess}

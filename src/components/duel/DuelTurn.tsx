@@ -2,7 +2,7 @@
 
 import { useState, type ReactElement } from 'react'
 import { Button } from '@/lib/ui'
-import type { TapTempo } from '@/hooks/useTapTempo'
+import { useTapTempo, type TapTempo, type UseTapTempoOptions } from '@/hooks/useTapTempo'
 import { useTempoPlayback, type TempoPlayback } from '@/hooks/useTempoPlayback'
 import {
   LISTENS_PER_TURN,
@@ -19,12 +19,12 @@ export interface DuelTurnProps {
   readonly player: string
   readonly mode: DuelMode
   readonly target: number
-  readonly tapTempo: TapTempo
   readonly guess: number
   readonly listensLeft: number
   readonly onGuess: (guess: number) => void
   readonly onListen: () => void
   readonly onSubmit: (answer: number) => void
+  readonly useTapTempoImpl?: (opts: UseTapTempoOptions) => TapTempo
   readonly useTempoPlaybackImpl?: () => TempoPlayback
 }
 
@@ -32,16 +32,18 @@ export function DuelTurn({
   player,
   mode,
   target,
-  tapTempo,
   guess,
   listensLeft,
   onGuess,
   onListen,
   onSubmit,
+  useTapTempoImpl = useTapTempo,
   useTempoPlaybackImpl = useTempoPlayback,
 }: DuelTurnProps): ReactElement {
-  // Kept here so that leaving the tab puts the turn back behind the privacy gate.
+  // Both kept here so that leaving the tab puts the turn back behind the privacy gate with no
+  // taps: a gap spent on another tab would be averaged into the tempo.
   const [revealed, setRevealed] = useState(false)
+  const tapTempo = useTapTempoImpl({ requiredTaps: REQUIRED_TAPS, onComplete: onSubmit })
   const playback = useTempoPlaybackImpl()
   const screenRef = useScreenFocus(revealed)
 

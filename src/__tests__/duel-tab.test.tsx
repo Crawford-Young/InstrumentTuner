@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 
 import { TunerApp } from '@/app/_components/TunerApp'
@@ -103,6 +103,14 @@ describe('Duel focus', () => {
     expect(screen.getByRole('tab', { name: /duel/i })).toHaveFocus()
   })
 
+  it('leaves focus on the tab when Duel opens from the keyboard', async () => {
+    render(<TunerApp />)
+    await openTab(/metronome/i)
+    await user.keyboard('{ArrowRight}')
+    expect(heading()).toHaveTextContent('Duel')
+    expect(screen.getByRole('tab', { name: /duel/i })).toHaveFocus()
+  })
+
   it('leaves focus on the tab when Duel reopens on a match in progress', async () => {
     await startMatch(/tap the bpm/i)
     await leaveAndReturn()
@@ -173,15 +181,29 @@ describe('Duel match across tab switches', () => {
     expect(screen.getByText('120')).toBeInTheDocument()
   })
 
-  it('keeps the taps already made', async () => {
+  it('starts the taps over, so time spent away is not counted as a beat', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+    const tapAt = (ms: number): void => {
+      now.mockReturnValue(ms)
+      const button = screen.getByRole('button', { name: /^tap$/i })
+      const click = createEvent.click(button)
+      Object.defineProperty(click, 'timeStamp', { value: ms })
+      fireEvent(button, click)
+    }
     await startMatch(/tap the bpm/i)
     await press(/ready/i)
-    for (let i = 1; i < TAPS_PER_TURN; i++) await press(/^tap$/i)
+    tapAt(0)
     await leaveAndReturn()
     await press(/ready/i)
-    expect(screen.getByText('3/4 taps')).toBeInTheDocument()
-    await press(/^tap$/i)
+    expect(screen.getByText('0/4 taps')).toBeInTheDocument()
+
+    // Both players tap a steady 120 after P1's ten seconds away.
+    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(10_000 + i * 500)
     expect(heading()).toHaveTextContent("P2's turn")
+    await press(/ready/i)
+    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(20_000 + i * 500)
+    expect(within(screen.getByTestId('hud-player-0')).getByText('160')).toBeInTheDocument()
+    expect(within(screen.getByTestId('hud-player-1')).getByText('160')).toBeInTheDocument()
   })
 
   it('starts each turn with no taps', async () => {

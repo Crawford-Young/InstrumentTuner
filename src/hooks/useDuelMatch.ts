@@ -1,16 +1,9 @@
 // src/hooks/useDuelMatch.ts
 'use client'
 
-import { useCallback, useEffect, useReducer } from 'react'
-import { useTapTempo, type TapTempo } from '@/hooks/useTapTempo'
+import { useCallback, useReducer } from 'react'
 import { randomTarget, initialPlayer, resolveRound } from '@/lib/duel/scoring'
-import {
-  DEFAULT_GUESS,
-  LISTENS_PER_TURN,
-  REQUIRED_TAPS,
-  type DuelMode,
-  type DuelState,
-} from '@/lib/duel/types'
+import { DEFAULT_GUESS, LISTENS_PER_TURN, type DuelMode, type DuelState } from '@/lib/duel/types'
 
 type Action =
   | { type: 'START_MATCH'; mode: DuelMode; target: number }
@@ -108,8 +101,6 @@ export function duelReducer(state: DuelState, action: Action): DuelState {
 export interface DuelMatch {
   readonly state: DuelState
   readonly startMatch: (mode: DuelMode) => void
-  /** Taps of the turn in progress; the last one submits. */
-  readonly tapTempo: TapTempo
   readonly setGuess: (guess: number) => void
   /** Use up one listen of the turn in progress. */
   readonly spendListen: () => void
@@ -121,7 +112,8 @@ export interface DuelMatch {
 
 /**
  * The whole match, including how far the turn in progress has got. Call it above the Duel tab:
- * the tab unmounts when it is left, and a turn must not get its listens or taps back that way.
+ * the tab unmounts when it is left, and a turn must not get its listens back that way.
+ * Taps are not kept: time spent away would count as a gap between two of them.
  */
 export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
   const [state, dispatch] = useReducer(duelReducer, SETUP_STATE)
@@ -140,15 +132,9 @@ export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
   const rematch = useCallback(() => dispatch({ type: 'REMATCH', target: randomTarget(rng) }), [rng])
   const resetToSetup = useCallback(() => dispatch({ type: 'RESET_TO_SETUP' }), [])
 
-  const tapTempo = useTapTempo({ requiredTaps: REQUIRED_TAPS, onComplete: submit })
-  const resetTaps = tapTempo.reset
-  // Every turn starts with no taps.
-  useEffect(() => resetTaps(), [state.phase, state.roundNumber, resetTaps])
-
   return {
     state,
     startMatch,
-    tapTempo,
     setGuess,
     spendListen,
     submit,

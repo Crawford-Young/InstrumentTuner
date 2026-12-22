@@ -39,7 +39,6 @@ function makeMatch(state: DuelState): DuelMatch {
   return {
     state,
     startMatch: vi.fn(),
-    tapTempo: { tapCount: 0, tap: vi.fn(), reset: vi.fn() },
     setGuess: vi.fn(),
     spendListen: vi.fn(),
     submit: vi.fn(),
