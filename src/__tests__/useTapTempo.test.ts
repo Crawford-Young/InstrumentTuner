@@ -1,18 +1,14 @@
 // src/__tests__/useTapTempo.test.ts
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useTapTempo } from '@/hooks/useTapTempo'
-
-beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
 
 describe('useTapTempo', () => {
   it('counts taps', () => {
     const { result } = renderHook(() => useTapTempo({ requiredTaps: 4, onComplete: vi.fn() }))
     expect(result.current.tapCount).toBe(0)
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tap()
+      result.current.tap({ timeStamp: 0 })
     })
     expect(result.current.tapCount).toBe(1)
   })
@@ -21,14 +17,10 @@ describe('useTapTempo', () => {
     const onComplete = vi.fn()
     const { result } = renderHook(() => useTapTempo({ requiredTaps: 4, onComplete }))
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tap()
-      vi.setSystemTime(500)
-      result.current.tap()
-      vi.setSystemTime(1000)
-      result.current.tap()
-      vi.setSystemTime(1500)
-      result.current.tap()
+      result.current.tap({ timeStamp: 0 })
+      result.current.tap({ timeStamp: 500 })
+      result.current.tap({ timeStamp: 1000 })
+      result.current.tap({ timeStamp: 1500 })
     })
     expect(onComplete).toHaveBeenCalledTimes(1)
     expect(onComplete).toHaveBeenCalledWith(120) // 500ms intervals -> 120 bpm
@@ -38,8 +30,7 @@ describe('useTapTempo', () => {
     const onComplete = vi.fn()
     const { result } = renderHook(() => useTapTempo({ requiredTaps: 1, onComplete }))
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tap()
+      result.current.tap({ timeStamp: 0 })
     })
     expect(onComplete).not.toHaveBeenCalled()
     expect(result.current.tapCount).toBe(1)
@@ -48,10 +39,30 @@ describe('useTapTempo', () => {
   it('reset clears tap count', () => {
     const { result } = renderHook(() => useTapTempo({ requiredTaps: 4, onComplete: vi.fn() }))
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tap()
+      result.current.tap({ timeStamp: 0 })
     })
     act(() => result.current.reset())
     expect(result.current.tapCount).toBe(0)
+  })
+
+  it('starts over after a long pause, so an old tap cannot ruin the result', () => {
+    const onComplete = vi.fn()
+    const { result } = renderHook(() => useTapTempo({ requiredTaps: 4, onComplete }))
+    act(() => result.current.tap({ timeStamp: 0 }))
+    act(() => result.current.tap({ timeStamp: 10_000 }))
+    expect(result.current.tapCount).toBe(1)
+    for (const timeStamp of [10_500, 11_000, 11_500]) {
+      act(() => result.current.tap({ timeStamp }))
+    }
+    expect(onComplete.mock.calls).toEqual([[120]])
+  })
+
+  it('still counts an uneven run at the slowest target, 40 BPM', () => {
+    const onComplete = vi.fn()
+    const { result } = renderHook(() => useTapTempo({ requiredTaps: 4, onComplete }))
+    for (const timeStamp of [0, 1200, 3300, 4500]) {
+      act(() => result.current.tap({ timeStamp }))
+    }
+    expect(onComplete.mock.calls).toEqual([[40]])
   })
 })

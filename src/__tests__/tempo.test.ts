@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { averageBpmFromTaps } from '@/lib/tempo'
+import { addTap, averageBpmFromTaps, secondsPerBeat, TAP_PAUSE_MS } from '@/lib/tempo'
 
 describe('averageBpmFromTaps', () => {
   it('returns null for fewer than 2 taps', () => {
@@ -21,5 +21,27 @@ describe('averageBpmFromTaps', () => {
 
   it('rounds to nearest integer bpm', () => {
     expect(averageBpmFromTaps([0, 700])).toBe(86)
+  })
+})
+
+describe('secondsPerBeat', () => {
+  it('is the time between two beats', () => {
+    expect(secondsPerBeat(120)).toBe(0.5)
+    expect(secondsPerBeat(40)).toBe(1.5)
+  })
+})
+
+describe('addTap', () => {
+  it('appends a tap that comes within the longest gap', () => {
+    expect(addTap([], 5)).toEqual([5])
+    expect(addTap([0, 500], 500 + TAP_PAUSE_MS)).toEqual([0, 500, 500 + TAP_PAUSE_MS])
+  })
+
+  it('starts again from a tap that comes after a pause', () => {
+    expect(addTap([0, 500], 501 + TAP_PAUSE_MS)).toEqual([501 + TAP_PAUSE_MS])
+  })
+
+  it('takes a shorter longest gap', () => {
+    expect(addTap([0, 500], 1300, 750)).toEqual([1300])
   })
 })

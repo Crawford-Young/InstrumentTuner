@@ -7,6 +7,7 @@ let mockCurrentTime = 0
 interface MockCtx {
   currentTime: number
   state: AudioContextState
+  sampleRate: number
   destination: object
   resume: ReturnType<typeof vi.fn>
   createOscillator: ReturnType<typeof vi.fn>
@@ -20,6 +21,7 @@ function makeMockCtx(): MockCtx {
       return mockCurrentTime
     },
     state: 'running' as AudioContextState,
+    sampleRate: 48000,
     destination: {},
     resume: vi.fn().mockResolvedValue(undefined),
     createOscillator: vi.fn(() => ({
@@ -188,8 +190,7 @@ describe('useMetronome', () => {
     const { result } = renderHook(() => useMetronome())
     const initialBpm = result.current.bpm
     act(() => {
-      vi.setSystemTime(1000)
-      result.current.tapTempo()
+      result.current.tapTempo({ timeStamp: 1000 })
     })
     expect(result.current.bpm).toBe(initialBpm)
   })
@@ -197,10 +198,8 @@ describe('useMetronome', () => {
   it('tapTempo two taps 500ms apart → 120 bpm', () => {
     const { result } = renderHook(() => useMetronome())
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tapTempo()
-      vi.setSystemTime(500)
-      result.current.tapTempo()
+      result.current.tapTempo({ timeStamp: 0 })
+      result.current.tapTempo({ timeStamp: 500 })
     })
     expect(result.current.bpm).toBe(120)
   })
@@ -208,10 +207,8 @@ describe('useMetronome', () => {
   it('tapTempo two taps 1000ms apart → 60 bpm', () => {
     const { result } = renderHook(() => useMetronome())
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tapTempo()
-      vi.setSystemTime(1000)
-      result.current.tapTempo()
+      result.current.tapTempo({ timeStamp: 0 })
+      result.current.tapTempo({ timeStamp: 1000 })
     })
     expect(result.current.bpm).toBe(60)
   })
@@ -219,28 +216,46 @@ describe('useMetronome', () => {
   it('tapTempo averages multiple intervals', () => {
     const { result } = renderHook(() => useMetronome())
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tapTempo()
-      vi.setSystemTime(600)
-      result.current.tapTempo()
-      vi.setSystemTime(1200)
-      result.current.tapTempo()
+      result.current.tapTempo({ timeStamp: 0 })
+      result.current.tapTempo({ timeStamp: 600 })
+      result.current.tapTempo({ timeStamp: 1200 })
     })
     expect(result.current.bpm).toBe(100)
   })
 
-  it('tapTempo clears taps older than 2 seconds', () => {
+  it('tapTempo starts over after a pause', () => {
     const { result } = renderHook(() => useMetronome())
     act(() => {
-      vi.setSystemTime(0)
-      result.current.tapTempo()
+      result.current.tapTempo({ timeStamp: 0 })
     })
     act(() => {
-      vi.setSystemTime(3000)
-      result.current.tapTempo()
+      result.current.tapTempo({ timeStamp: 3001 })
     })
-    // First tap was 3000ms ago (stale), so only 1 recent tap → no bpm change
+    // The first tap is from before the pause, so there is no interval yet.
     expect(result.current.bpm).toBe(120)
+  })
+
+  /** Tap with these gaps (ms) and return the BPM shown after each tap. */
+  function tapWithGaps(gaps: readonly number[]): readonly number[] {
+    const { result } = renderHook(() => useMetronome())
+    let timeStamp = 0
+    return gaps.map((gap) => {
+      timeStamp += gap
+      act(() => result.current.tapTempo({ timeStamp }))
+      return result.current.bpm
+    })
+  }
+
+  it('tapTempo averages the last five taps at 40 BPM too', () => {
+    // The last interval alone reads 41, the first four average to exactly 40.
+    expect(tapWithGaps([0, 1540, 1460, 1540, 1460]).at(-1)).toBe(40)
+  })
+
+  it('tapTempo does not mix the taps before a missed beat into the new measurement', () => {
+    // 1.8 s is under the pause limit, but it is no beat at 120 BPM.
+    expect(tapWithGaps([0, 500, 500, 500, 1800, 500, 500])).toEqual([
+      120, 120, 120, 120, 120, 120, 120,
+    ])
   })
 
   it('start reuses existing AudioContext on second call', () => {
@@ -259,8 +274,7 @@ describe('useMetronome', () => {
     const { result } = renderHook(() => useMetronome())
     act(() => {
       for (let i = 0; i < 7; i++) {
-        vi.setSystemTime(i * 300)
-        result.current.tapTempo()
+        result.current.tapTempo({ timeStamp: i * 300 })
       }
     })
     expect(result.current.bpm).toBe(200)
@@ -270,8 +284,7 @@ describe('useMetronome', () => {
     const { result } = renderHook(() => useMetronome())
     act(() => {
       for (let i = 0; i < 8; i++) {
-        vi.setSystemTime(i * 500)
-        result.current.tapTempo()
+        result.current.tapTempo({ timeStamp: i * 500 })
       }
     })
     expect(result.current.bpm).toBe(120)
@@ -309,7 +322,7 @@ describe('useMetronome silencing', () => {
     unmount()
     mockCurrentTime = 10
     act(() => {
-      vi.advanceTimersByTime(100)
+      vi.advanceTimersByTime(2000)
     })
     expect(mockCtx.createOscillator).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
