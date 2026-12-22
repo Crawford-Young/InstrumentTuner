@@ -11,14 +11,11 @@ describe('MultiplierBadge', () => {
 
   it('is dimmed at x1 (no advantage yet)', () => {
     render(<MultiplierBadge multiplier={1} />)
-    expect(screen.getByText('×1').className).toContain('text-muted-foreground')
+    expect(screen.getByText('×1')).toHaveClass('text-muted-foreground')
   })
 
   it('is highlighted above x1', () => {
     render(<MultiplierBadge multiplier={2} />)
-    const { className } = screen.getByText('×2')
-    expect(className).toContain('text-emerald-700')
-    expect(className).toContain('dark:text-accent')
-    expect(className).toContain(ACCENT_TEXT)
+    expect(screen.getByText('×2')).toHaveClass('text-emerald-700', 'dark:text-accent', ACCENT_TEXT)
   })
 })
