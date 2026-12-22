@@ -97,9 +97,9 @@ for (const theme of THEMES) {
 // The microphone-denied alert (#51): destructive Alert body text read 4.13:1 and
 // the Retry link 2.17:1 in light. The denial is forced via getUserMedia.
 // The alert itself colours with the library's `destructive-text` token
-// (@crawfordyoung/ui 0.36+). The local Tailwind config mirrors the library's
-// colours, so a token missing there silently drops the class and the alert
-// inherits the page foreground instead.
+// (@crawfordyoung/ui 0.36+), which reaches the build through tailwind.config.ts.
+// Without it the class is silently dropped and the alert inherits the page
+// foreground instead.
 const DESTRUCTIVE_TEXT = { light: 'rgb(185, 28, 28)', dark: 'rgb(248, 113, 113)' } as const
 for (const theme of THEMES) {
   test(`mic-denied alert text and Retry link meet AA contrast in the ${theme} theme`, async ({

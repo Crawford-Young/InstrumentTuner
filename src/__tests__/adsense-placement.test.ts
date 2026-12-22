@@ -19,7 +19,8 @@ function sourceFiles(dir: string): string[] {
 // Any way a module can be pulled in: `from '...name'`, a side-effect `import '...name'`,
 // import(...) or require(...), with any quote style, a template literal, leading
 // /* block */ or // line comments before the paren or specifier, and an optional file extension.
-const COMMENTS = '(?:\\s|/\\*[\\s\\S]*?\\*/|//[^\\n]*\\n)*'
+// A block comment ends at its first `*/`: a lazy match could run past it and backtracks exponentially.
+const COMMENTS = '(?:\\s|/\\*(?:[^*]|\\*(?!/))*\\*/|//[^\\n]*\\n)*'
 function importOf(name: string): RegExp {
   const specifier = `['"\`][^'"\`]*${name}(?:/index)?(?:\\.[cm]?[jt]sx?)?['"\`]`
   return new RegExp(
@@ -71,6 +72,7 @@ describe('importOf', () => {
   it('ignores other modules and bare mentions', () => {
     expect(`import x from '@/components/AdBannerFoo'`).not.toMatch(importOf('AdBanner'))
     expect(`// AdBanner is documented here`).not.toMatch(importOf('AdBanner'))
+    expect(`from /* a */ thing /* b */ './AdBanner'`).not.toMatch(importOf('AdBanner'))
   })
 })
 

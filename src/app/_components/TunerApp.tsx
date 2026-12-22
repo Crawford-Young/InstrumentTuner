@@ -101,7 +101,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   }
 
   const triggerCls =
-    'flex-1 min-h-11 rounded-md px-2 text-sm font-medium transition-all motion-reduce:transition-none sm:px-4 data-[state=inactive]:text-muted-foreground'
+    'flex-1 min-h-11 rounded-md px-2 text-sm font-medium transition-all motion-reduce:transition-none sm:px-4'
 
   return (
     <TooltipProvider>
