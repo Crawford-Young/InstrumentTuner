@@ -12,6 +12,10 @@ updates:
       # typescript-eslint, and in the grouped PR it turns every other bump red.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+      # @types/node tracks the Node runtime major (CI and Vercel run 24.x); a
+      # newer major would type APIs production doesn't have. Bump it with the runtime.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

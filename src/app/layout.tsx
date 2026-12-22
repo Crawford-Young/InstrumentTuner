@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import { ThemeProvider } from 'next-themes'
 import { Analytics } from '@vercel/analytics/next'
-import Script from 'next/script'
+import { ADSENSE_PUBLISHER_ID } from '@/lib/adsense'
 import { SITE_URL } from '@/lib/site-routes'
 import './globals.css'
 
@@ -26,6 +26,11 @@ export const metadata: Metadata = {
   title: 'Instrument Tuner',
   description: 'Real-time chromatic instrument tuner',
   metadataBase: new URL(SITE_URL),
+  // Each route overrides this with its own path; the homepage keeps '/', and
+  // not-found.tsx clears it so a 404 never points at the homepage.
+  alternates: { canonical: '/' },
+  // AdSense site verification, in the raw HTML of every page.
+  other: { 'google-adsense-account': ADSENSE_PUBLISHER_ID },
   openGraph: {
     title: 'Instrument Tuner',
     description: 'Real-time chromatic instrument tuner',
@@ -34,8 +39,6 @@ export const metadata: Metadata = {
     type: 'website',
   },
 }
-
-const ADSENSE_CLIENT = process.env.NEXT_PUBLIC_ADSENSE_CLIENT
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -49,13 +52,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
         </ThemeProvider>
         <Analytics />
-        {ADSENSE_CLIENT ? (
-          <Script
-            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
-            strategy="lazyOnload"
-            crossOrigin="anonymous"
-          />
-        ) : null}
       </body>
     </html>
   )

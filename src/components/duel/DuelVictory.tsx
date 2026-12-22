@@ -1,7 +1,9 @@
 'use client'
 
+import type { ReactElement } from 'react'
 import { Button } from '@/lib/ui'
 import type { RoundResult } from '@/lib/duel/types'
+import { ACCENT_TEXT } from '@/lib/accent-text'
 
 export interface DuelVictoryProps {
   readonly winner: string
@@ -11,13 +13,19 @@ export interface DuelVictoryProps {
   readonly onExit: () => void
 }
 
-export function DuelVictory({ winner, rounds, result, onRematch, onExit }: DuelVictoryProps) {
+export function DuelVictory({
+  winner,
+  rounds,
+  result,
+  onRematch,
+  onExit,
+}: DuelVictoryProps): ReactElement {
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-      <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+      <h1 className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
         Match over
-      </p>
-      <p className="text-4xl font-bold tracking-tight text-accent">{winner} wins</p>
+      </h1>
+      <p className={`text-4xl font-bold tracking-tight ${ACCENT_TEXT}`}>{winner} wins</p>
       <p className="text-sm text-muted-foreground">
         {rounds} {rounds === 1 ? 'round' : 'rounds'} played
       </p>

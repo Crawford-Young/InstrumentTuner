@@ -35,6 +35,7 @@ export async function generateMetadata({ params }: GuidePageProps): Promise<Meta
   return {
     title: `${guide.title} | Instrument Tuner`,
     description: guide.description,
+    alternates: { canonical: guidePath(guide.slug) },
     openGraph: {
       url: guidePath(guide.slug),
       title: guide.title,

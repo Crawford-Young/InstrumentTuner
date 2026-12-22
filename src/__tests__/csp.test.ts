@@ -12,7 +12,7 @@ describe('buildCsp', () => {
   const prod = buildCsp({ isDev: false })
   const dev = buildCsp({ isDev: true })
 
-  it('ships report-only until production ads are verified clean', () => {
+  it('ships report-only: enforcing is parked (#36)', () => {
     expect(CSP_HEADER_NAME).toBe('Content-Security-Policy-Report-Only')
   })
 

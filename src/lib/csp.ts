@@ -1,7 +1,6 @@
-// Content-Security-Policy for every route, shipped as Report-Only first (#27):
-// the AdSense loader and its ad iframes pull from a wide, shifting set of Google
-// hosts that can only be confirmed with live ads in production. Once the
-// production console is clean with ads on, the header name flips to enforcing.
+// Content-Security-Policy for every route, served Report-Only (#27) as an
+// observation tool. Enforcing is parked (#36), and so is growing the AdSense host
+// list towards it: see CLAUDE.md "Content-Security-Policy" before changing this.
 
 // Hosts AdSense's loader, ad iframes, and ad-quality checks reach.
 export const ADSENSE_HOSTS: readonly string[] = [
@@ -27,7 +26,7 @@ export interface CspOptions {
 export function buildCsp({ isDev }: CspOptions): string {
   const ads = ADSENSE_HOSTS.join(' ')
   // Next.js inlines bootstrap and theme scripts, so script-src needs
-  // 'unsafe-inline' until a nonce-based policy (out of scope for #27).
+  // 'unsafe-inline' (no nonces: they would force dynamic rendering; see #36).
   // React's dev build also needs eval for stack reconstruction.
   const scriptSrc = [
     "'self'",

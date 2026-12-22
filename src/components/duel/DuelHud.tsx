@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactElement } from 'react'
 import { HealthBar } from './HealthBar'
 import { MultiplierBadge } from './MultiplierBadge'
 import type { DuelPlayer, PlayerIndex } from '@/lib/duel/types'
@@ -12,7 +13,7 @@ export interface DuelHudProps {
 
 const LABELS = ['P1', 'P2'] as const
 
-export function DuelHud({ players, activePlayer, startingHp }: DuelHudProps) {
+export function DuelHud({ players, activePlayer, startingHp }: DuelHudProps): ReactElement {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-20 z-20 flex justify-between gap-4 px-4 sm:px-6">
       {players.map((player, i) => {

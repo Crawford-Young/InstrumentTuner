@@ -7,8 +7,15 @@ vi.mock('@/components/AdBanner', () => ({
 }))
 
 describe('tuner homepage', () => {
-  it('renders no ad unit — the page carries no publisher content', () => {
+  it('never mounts an ad unit on the homepage', () => {
     const { queryByTestId } = render(<Home />)
     expect(queryByTestId('ad-banner')).toBeNull()
+  })
+
+  // The intro is the homepage's publisher content for AdSense review; removing
+  // it puts the bare-tool page back.
+  it('renders the publisher intro below the tool', () => {
+    const { getByRole } = render(<Home />)
+    expect(getByRole('region', { name: /tuner, metronome and tempo game/i })).toBeInTheDocument()
   })
 })

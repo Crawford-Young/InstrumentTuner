@@ -3,8 +3,8 @@ import createMDX from '@next/mdx'
 
 import { CSP_HEADER_NAME, buildCsp } from './src/lib/csp'
 
-// The CSP ships Report-Only (see src/lib/csp.ts) until production with live ads
-// shows a clean console; the other headers are safe on every route.
+// The CSP is served Report-Only and enforcing is parked (#36): see CLAUDE.md
+// "Content-Security-Policy" before changing it. The other headers are safe on every route.
 const isDev = process.env.NODE_ENV === 'development'
 
 const securityHeaders = [

@@ -5,6 +5,7 @@ import { GUIDES, guidePath, type GuideMeta } from '@/lib/guides'
 export const metadata: Metadata = {
   title: 'Guides | Instrument Tuner',
   description: 'Guides on tuning, reading a chromatic tuner, and keeping time.',
+  alternates: { canonical: '/guides' },
   openGraph: {
     url: '/guides',
     title: 'Guides | Instrument Tuner',
