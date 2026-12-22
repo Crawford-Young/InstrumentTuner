@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
 // Inactive pill tabs sit on bg-muted. In the light theme the muted-foreground
 // token there read 4.39:1, under WCAG AA (#40). Both themes are seeded
@@ -12,18 +12,28 @@ const measureContrast = (els: Element[]): number[] => {
   // Resolve any CSS colour (rgb, lab, oklch) to sRGB through a canvas pixel.
   const ctx = document.createElement('canvas').getContext('2d')!
   const rgba = (css: string): number[] => {
+    // An unparseable colour leaves fillStyle untouched, so two different sentinels
+    // surviving means the canvas rejected it. Measuring the sentinel would be silent.
+    const parsed = ['#010203', '#040506'].map((sentinel) => {
+      ctx.fillStyle = sentinel
+      ctx.fillStyle = css
+      return ctx.fillStyle
+    })
+    if (parsed[0] !== parsed[1]) throw new Error(`Unparseable colour: "${css}"`)
     ctx.clearRect(0, 0, 1, 1)
-    ctx.fillStyle = css
     ctx.fillRect(0, 0, 1, 1)
     return Array.from(ctx.getImageData(0, 0, 1, 1).data)
   }
-  const rgb = (css: string): number[] => rgba(css).slice(0, 3)
   const luminance = (c: number[]): number => {
     const [r, g, b] = c.map((v) => {
       const s = v / 255
       return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
     })
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const over = ([r, g, b, a]: number[], under: number[]): number[] => {
+    const alpha = a / 255
+    return [r, g, b].map((v, i) => v * alpha + under[i] * (1 - alpha))
   }
   // Composite every painted ancestor layer (translucent tints like bg-destructive/10
   // included) over white, from the root down.
@@ -32,20 +42,42 @@ const measureContrast = (els: Element[]): number[] => {
     for (let node: Element | null = el; node; node = node.parentElement) {
       layers.push(rgba(getComputedStyle(node).backgroundColor))
     }
-    return layers.reduceRight(
-      (under, [r, g, b, a]) => {
-        const alpha = a / 255
-        return [r, g, b].map((v, i) => v * alpha + under[i] * (1 - alpha))
-      },
-      [255, 255, 255],
-    )
+    return layers.reduceRight((under, layer) => over(layer, under), [255, 255, 255])
   }
   return els.map((el) => {
-    const fg = luminance(rgb(getComputedStyle(el).color))
-    const bg = luminance(background(el))
+    const behind = background(el)
+    const fg = luminance(over(rgba(getComputedStyle(el).color), behind))
+    const bg = luminance(behind)
     return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
   })
 }
+
+test.describe('measureContrast', () => {
+  const measure = async (page: Page, style: string): Promise<number[]> => {
+    await page.setContent(`<div style="background:#000"><p style="${style}">text</p></div>`)
+    return page.locator('p').evaluateAll(measureContrast)
+  }
+
+  test('blends translucent backgrounds and text over what is behind them', async ({ page }) => {
+    // Half white over black is rgb(128,128,128); black text on it is 5.3:1.
+    const [background] = await measure(page, 'color:#000;background:rgb(255 255 255 / 0.5)')
+    expect(background).toBeCloseTo(5.32, 1)
+    // Half white text over black reads as that same grey: 5.3:1, not 21:1.
+    const [text] = await measure(page, 'color:rgb(255 255 255 / 0.5)')
+    expect(text).toBeCloseTo(5.32, 1)
+  })
+
+  test('throws on a colour the canvas cannot parse', async ({ page }) => {
+    await page.setContent('<p>text</p>')
+    await page.evaluate(() => {
+      window.getComputedStyle = () =>
+        ({ color: 'not-a-colour', backgroundColor: 'rgb(0, 0, 0)' }) as CSSStyleDeclaration
+    })
+    await expect(page.locator('p').evaluateAll(measureContrast)).rejects.toThrow(
+      'Unparseable colour: "not-a-colour"',
+    )
+  })
+})
 
 for (const theme of THEMES) {
   test(`inactive tab labels meet AA contrast in the ${theme} theme`, async ({ page }) => {
@@ -68,7 +100,7 @@ for (const theme of THEMES) {
 // (@crawfordyoung/ui 0.36+). The local Tailwind config mirrors the library's
 // colours, so a token missing there silently drops the class and the alert
 // inherits the page foreground instead.
-const DESTRUCTIVE_TEXT = { light: 'rgb(185, 28, 28)', dark: 'rgb(220, 38, 38)' } as const
+const DESTRUCTIVE_TEXT = { light: 'rgb(185, 28, 28)', dark: 'rgb(248, 113, 113)' } as const
 for (const theme of THEMES) {
   test(`mic-denied alert text and Retry link meet AA contrast in the ${theme} theme`, async ({
     page,

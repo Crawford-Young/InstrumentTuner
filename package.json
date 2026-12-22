@@ -22,7 +22,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint src",
+    "lint": "eslint src e2e",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "e2e": "playwright test",
