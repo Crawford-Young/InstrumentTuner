@@ -21,10 +21,22 @@ function makeMockCtx() {
     createGain: vi.fn(() => ({
       gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
       connect: vi.fn(),
+      disconnect: vi.fn(),
     })),
+    close: vi.fn().mockResolvedValue(undefined),
   }
 }
 let mockCtx: ReturnType<typeof makeMockCtx>
+
+/** The oscillator behind the nth scheduled click. */
+function oscillator(n: number): { readonly stop: ReturnType<typeof vi.fn> } {
+  return mockCtx.createOscillator.mock.results[n].value
+}
+
+/** A cancelled click is one stopped again, with no time: `stop()` means now. */
+function isCancelled(n: number): boolean {
+  return oscillator(n).stop.mock.calls.some((args) => args.length === 0)
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -62,5 +74,45 @@ describe('useTempoPlayback', () => {
     const calls = (AudioContext as ReturnType<typeof vi.fn>).mock.calls.length
     act(() => result.current.play(100, 4))
     expect((AudioContext as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls)
+  })
+})
+
+describe('useTempoPlayback silencing', () => {
+  it('a replay cancels the previous train and keeps the new one', () => {
+    const { result } = renderHook(() => useTempoPlayback())
+    act(() => result.current.play(120, 4))
+    mockCurrentTime = 0.6
+    act(() => result.current.play(100, 4))
+    // Clicks at 0 and 0.5 s have sounded; 1.0 and 1.5 s have not.
+    expect([0, 1, 2, 3].map(isCancelled)).toEqual([false, false, true, true])
+    expect([4, 5, 6, 7].map(isCancelled)).toEqual([false, false, false, false])
+  })
+
+  it('unmount silences the remaining clicks and closes the context', () => {
+    const { result, unmount } = renderHook(() => useTempoPlayback())
+    act(() => result.current.play(120, 4))
+    unmount()
+    expect([0, 1, 2, 3].map(isCancelled)).toEqual([true, true, true, true])
+    act(() => {
+      vi.runAllTimers()
+    })
+    expect(mockCtx.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('unmount without playing creates and closes nothing', () => {
+    const { unmount } = renderHook(() => useTempoPlayback())
+    unmount()
+    act(() => {
+      vi.runAllTimers()
+    })
+    expect(AudioContext).not.toHaveBeenCalled()
+    expect(mockCtx.close).not.toHaveBeenCalled()
+  })
+
+  it('plays after the StrictMode mount/unmount/mount', () => {
+    const { result } = renderHook(() => useTempoPlayback(), { reactStrictMode: true })
+    act(() => result.current.play(120, 4))
+    expect(mockCtx.createOscillator).toHaveBeenCalledTimes(4)
+    expect(mockCtx.close).not.toHaveBeenCalled()
   })
 })
