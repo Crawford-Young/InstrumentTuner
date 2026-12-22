@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export type AudioAnalyzerError = 'permission-denied' | 'no-input' | 'suspended' | null
+export type AudioAnalyzerError = 'denied' | 'no-input' | 'busy' | 'unsupported' | 'suspended' | null
 
 export interface AudioAnalyzerState {
   readonly frequencyData: Float32Array | null
@@ -55,6 +55,10 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
   const start = useCallback(async () => {
     if (contextRef.current !== null) return
     setError(null)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('unsupported')
+      return
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -85,8 +89,13 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
       contextRef.current = null
       streamRef.current?.getTracks().forEach((t) => t.stop())
       streamRef.current = null
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        setError('permission-denied')
+      const name = err instanceof DOMException ? err.name : ''
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        setError('denied')
+      } else if (name === 'NotFoundError') {
+        setError('no-input')
+      } else if (name === 'NotReadableError') {
+        setError('busy')
       } else {
         setError('suspended')
       }

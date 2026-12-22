@@ -47,7 +47,7 @@ describe('useAudioAnalyzer', () => {
     expect(mockAudioContext.createAnalyser).toHaveBeenCalled()
   })
 
-  it('sets error to permission-denied when getUserMedia throws NotAllowedError', async () => {
+  it('sets error to denied when getUserMedia throws NotAllowedError', async () => {
     const notAllowed = new DOMException('Denied', 'NotAllowedError')
     ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
       notAllowed,
@@ -56,8 +56,69 @@ describe('useAudioAnalyzer', () => {
     await act(async () => {
       await result.current.start()
     })
-    expect(result.current.error).toBe('permission-denied')
+    expect(result.current.error).toBe('denied')
     expect(result.current.isRunning).toBe(false)
+  })
+
+  it('sets error to denied when getUserMedia throws SecurityError', async () => {
+    const securityErr = new DOMException('Insecure context', 'SecurityError')
+    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      securityErr,
+    )
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    expect(result.current.error).toBe('denied')
+    expect(result.current.isRunning).toBe(false)
+  })
+
+  it('sets error to no-input when getUserMedia throws NotFoundError', async () => {
+    const notFound = new DOMException('No device', 'NotFoundError')
+    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      notFound,
+    )
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    expect(result.current.error).toBe('no-input')
+    expect(result.current.isRunning).toBe(false)
+  })
+
+  it('sets error to busy when getUserMedia throws NotReadableError', async () => {
+    const notReadable = new DOMException('Device busy', 'NotReadableError')
+    ;(navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      notReadable,
+    )
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    expect(result.current.error).toBe('busy')
+    expect(result.current.isRunning).toBe(false)
+  })
+
+  it('sets error to unsupported when navigator.mediaDevices.getUserMedia is missing', async () => {
+    const originalMediaDevices = navigator.mediaDevices
+    const nav = global.navigator as unknown as { mediaDevices: unknown }
+    nav.mediaDevices = undefined
+    try {
+      const { result } = renderHook(() => useAudioAnalyzer())
+      await act(async () => {
+        await result.current.start()
+      })
+      expect(result.current.error).toBe('unsupported')
+      expect(result.current.isRunning).toBe(false)
+
+      nav.mediaDevices = {}
+      await act(async () => {
+        await result.current.start()
+      })
+      expect(result.current.error).toBe('unsupported')
+    } finally {
+      nav.mediaDevices = originalMediaDevices
+    }
   })
 
   it('sets error to suspended on other failures', async () => {
@@ -141,7 +202,7 @@ describe('useAudioAnalyzer', () => {
     await act(async () => {
       await result.current.start()
     })
-    expect(result.current.error).toBe('permission-denied')
+    expect(result.current.error).toBe('denied')
     // Stop first to clear the context ref, then subsequent start clears error
     act(() => {
       result.current.stop()

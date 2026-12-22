@@ -10,7 +10,7 @@ import { DuelVictory } from './DuelVictory'
 import { DuelHud } from './DuelHud'
 
 export function DuelPanel(): ReactElement {
-  const { state, startMatch, submit, nextRound, rematch } = useDuelMatch()
+  const { state, startMatch, submit, nextRound, rematch, resetToSetup } = useDuelMatch()
 
   if (state.phase === 'setup') {
     return <DuelSetup onStart={startMatch} />
@@ -55,7 +55,7 @@ export function DuelPanel(): ReactElement {
             rounds={state.roundNumber}
             result={state.lastResult}
             onRematch={rematch}
-            onExit={() => window.location.reload()}
+            onExit={resetToSetup}
           />
         )
       }
@@ -66,9 +66,11 @@ export function DuelPanel(): ReactElement {
   })()
 
   return (
-    <div className="flex w-full max-w-sm flex-col items-center gap-6">
+    <div className="flex w-full max-w-md flex-col items-center gap-6">
       <DuelHud players={state.players} activePlayer={activePlayer} startingHp={STARTING_HP} />
-      {content}
+      <div className="flex w-full flex-col items-center rounded-2xl border border-border bg-surface p-6 shadow-sm">
+        {content}
+      </div>
     </div>
   )
 }

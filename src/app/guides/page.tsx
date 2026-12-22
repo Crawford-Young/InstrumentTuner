@@ -50,7 +50,7 @@ export default function GuidesHubPage() {
                 <Link
                   key={guide.slug}
                   href={guidePath(guide.slug)}
-                  className="block rounded-lg border border-border px-4 py-3 transition-colors hover:border-accent"
+                  className="block rounded-lg border border-border px-4 py-3 transition-colors motion-reduce:transition-none hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <p className="font-medium text-foreground">{guide.title}</p>
                   <p className="mt-1 text-sm text-muted-foreground">{guide.description}</p>
@@ -62,7 +62,10 @@ export default function GuidesHubPage() {
       })}
 
       <div className="mt-12 border-t border-border pt-6">
-        <Link href="/" className="text-sm text-muted-foreground underline underline-offset-4">
+        <Link
+          href="/"
+          className="inline-flex min-h-11 items-center rounded-md px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Back to the tuner
         </Link>
       </div>

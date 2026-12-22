@@ -22,11 +22,11 @@ export function HealthBar({ label, hp, maxHp }: HealthBarProps): ReactElement {
         aria-valuenow={hp}
         aria-valuemin={0}
         aria-valuemax={maxHp}
-        className="h-5 w-full overflow-hidden rounded-full bg-muted-foreground/15"
+        className="h-5 w-full overflow-hidden rounded-full bg-surface-raised ring-1 ring-border/60"
       >
         <div
           data-testid="health-fill"
-          className="h-full rounded-full bg-accent transition-all duration-300"
+          className="h-full rounded-full bg-accent transition-all duration-300 motion-reduce:transition-none"
           style={{ width: `${percent}%` }}
         />
       </div>

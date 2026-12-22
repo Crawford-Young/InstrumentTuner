@@ -54,10 +54,10 @@ const ARTICLE_PROSE_CLASSES =
   '[&_h2]:mt-10 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-foreground ' +
   '[&_p]:mt-4 [&_p]:leading-relaxed [&_p]:text-muted-foreground ' +
   '[&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_ul]:text-muted-foreground ' +
-  '[&_table]:mt-4 [&_table]:w-full [&_table]:text-sm [&_table]:text-muted-foreground ' +
+  '[&_table]:mt-4 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:text-sm [&_table]:text-muted-foreground ' +
   '[&_th]:border-b [&_th]:border-border [&_th]:pb-2 [&_th]:text-left [&_th]:text-foreground ' +
   '[&_td]:border-b [&_td]:border-border/40 [&_td]:py-2 ' +
-  '[&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4'
+  '[&_a]:rounded-sm [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:focus-visible:outline-none [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-ring'
 
 export default async function GuidePage({ params }: GuidePageProps) {
   const { slug } = await params
@@ -72,7 +72,10 @@ export default async function GuidePage({ params }: GuidePageProps) {
 
   return (
     <main className="mx-auto max-w-2xl px-6 py-16">
-      <Link href="/guides" className="text-sm text-muted-foreground underline underline-offset-4">
+      <Link
+        href="/guides"
+        className="inline-flex min-h-11 items-center rounded-md px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         Back to guides
       </Link>
 
@@ -85,7 +88,10 @@ export default async function GuidePage({ params }: GuidePageProps) {
       </div>
 
       <div className="mt-8 border-t border-border pt-6">
-        <Link href="/" className="text-sm text-muted-foreground underline underline-offset-4">
+        <Link
+          href="/"
+          className="inline-flex min-h-11 items-center rounded-md px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Back to the tuner
         </Link>
       </div>

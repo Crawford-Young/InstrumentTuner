@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
+import { ACCENT_TEXT } from '@/lib/accent-text'
 
 export interface TunerGaugeProps {
   readonly cents: number | null
@@ -105,7 +106,7 @@ export function TunerGauge({ cents }: TunerGaugeProps) {
         y2={needleTip.y.toFixed(2)}
         stroke="currentColor"
         strokeWidth="1.5"
-        className={inTune ? 'text-green-500' : 'text-foreground/80'}
+        className={inTune ? ACCENT_TEXT : 'text-foreground/80'}
         strokeLinecap="round"
         filter={inTune ? 'url(#glow)' : undefined}
       />
@@ -115,7 +116,8 @@ export function TunerGauge({ cents }: TunerGaugeProps) {
         cx={CENTER_X}
         cy={CENTER_Y}
         r="5"
-        className={inTune ? 'fill-green-500' : 'fill-foreground/80'}
+        fill="currentColor"
+        className={inTune ? ACCENT_TEXT : 'text-foreground/80'}
         filter={inTune ? 'url(#glow)' : undefined}
       />
       <circle cx={CENTER_X} cy={CENTER_Y} r="2" className="fill-background" />
@@ -144,13 +146,31 @@ export function TunerGauge({ cents }: TunerGaugeProps) {
       })}
 
       {/* Labels */}
-      <text x="45" y="76" textAnchor="middle" fontSize="9" className="fill-muted-foreground/50">
+      <text
+        x="45"
+        y="76"
+        textAnchor="middle"
+        fontSize="9"
+        className="fill-muted-foreground font-mono tabular-nums"
+      >
         -50¢
       </text>
-      <text x="140" y="28" textAnchor="middle" fontSize="9" className="fill-muted-foreground/50">
+      <text
+        x="140"
+        y="28"
+        textAnchor="middle"
+        fontSize="9"
+        className="fill-muted-foreground font-mono tabular-nums"
+      >
         0¢
       </text>
-      <text x="235" y="76" textAnchor="middle" fontSize="9" className="fill-muted-foreground/50">
+      <text
+        x="235"
+        y="76"
+        textAnchor="middle"
+        fontSize="9"
+        className="fill-muted-foreground font-mono tabular-nums"
+      >
         +50¢
       </text>
     </svg>

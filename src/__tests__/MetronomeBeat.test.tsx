@@ -65,5 +65,7 @@ describe('MetronomeBeat', () => {
     render(<MetronomeBeat currentBeat={0} beatsPerMeasure={4} isPlaying={false} />)
     const beat1 = screen.getByLabelText('Beat 1 accent')
     expect(beat1.className).not.toContain('scale-125')
+    expect(beat1.className).toContain('motion-reduce:transition-none')
+    expect(beat1.className).toContain('motion-reduce:scale-100')
   })
 })

@@ -15,10 +15,16 @@ export default function NotFound(): React.ReactNode {
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">Page not found</h1>
       <p className="text-muted-foreground">There is nothing at this address.</p>
       <div className="flex gap-4">
-        <Link href="/" className="underline underline-offset-4">
+        <Link
+          href="/"
+          className="inline-flex min-h-11 items-center rounded-md px-2 underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Open the tuner
         </Link>
-        <Link href="/guides" className="underline underline-offset-4">
+        <Link
+          href="/guides"
+          className="inline-flex min-h-11 items-center rounded-md px-2 underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           Browse the guides
         </Link>
       </div>
