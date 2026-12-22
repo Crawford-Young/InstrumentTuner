@@ -4,13 +4,6 @@ import userEvent from '@testing-library/user-event'
 import type { DuelMatch } from '@/hooks/useDuelMatch'
 import type { DuelState, RoundResult } from '@/lib/duel/types'
 
-let mockMatch: DuelMatch
-
-vi.mock('@/hooks/useDuelMatch', () => ({
-  useDuelMatch: () => mockMatch,
-}))
-
-// Imported after the mock is registered.
 import { DuelPanel } from '@/components/duel/DuelPanel'
 
 const baseState: DuelState = {
@@ -25,6 +18,8 @@ const baseState: DuelState = {
   p2Answer: null,
   lastResult: null,
   roundNumber: 1,
+  guess: 120,
+  listensLeft: 2,
 }
 
 const result: RoundResult = {
@@ -44,6 +39,8 @@ function makeMatch(state: DuelState): DuelMatch {
   return {
     state,
     startMatch: vi.fn(),
+    setGuess: vi.fn(),
+    spendListen: vi.fn(),
     submit: vi.fn(),
     nextRound: vi.fn(),
     rematch: vi.fn(),
@@ -53,51 +50,51 @@ function makeMatch(state: DuelState): DuelMatch {
 
 describe('DuelPanel phases', () => {
   it('hides the HUD on setup', () => {
-    mockMatch = makeMatch({ ...baseState, phase: 'setup' })
-    render(<DuelPanel />)
+    const match = makeMatch({ ...baseState, phase: 'setup' })
+    render(<DuelPanel match={match} />)
     expect(screen.queryByTestId('hud-player-0')).not.toBeInTheDocument()
   })
 
   it('renders P2 turn with HUD active on player 2', () => {
-    mockMatch = makeMatch({ ...baseState, phase: 'p2-turn' })
-    render(<DuelPanel />)
+    const match = makeMatch({ ...baseState, phase: 'p2-turn' })
+    render(<DuelPanel match={match} />)
     expect(screen.getByText(/P2's turn/i)).toBeInTheDocument()
     expect(screen.getByTestId('hud-player-1')).toHaveAttribute('data-active', 'true')
   })
 
   it('renders the reveal screen with HUD inactive', () => {
-    mockMatch = makeMatch({ ...baseState, phase: 'reveal', lastResult: result })
-    render(<DuelPanel />)
+    const match = makeMatch({ ...baseState, phase: 'reveal', lastResult: result })
+    render(<DuelPanel match={match} />)
     expect(screen.getByText(/P1 wins/i)).toBeInTheDocument()
     expect(screen.getByTestId('hud-player-0')).toHaveAttribute('data-active', 'false')
   })
 
   it('renders victory for P1 when winner is 0', () => {
-    mockMatch = makeMatch({
+    const match = makeMatch({
       ...baseState,
       phase: 'victory',
       roundNumber: 4,
       lastResult: { ...result, defeated: true, winner: 0 },
     })
-    render(<DuelPanel />)
+    render(<DuelPanel match={match} />)
     expect(screen.getByText(/P1 wins/i)).toBeInTheDocument()
     expect(screen.getByText(/4 rounds/i)).toBeInTheDocument()
     expect(screen.getByText(/Final round · Target 120/i)).toBeInTheDocument()
     expect(screen.getByText(/P1 120 · off 0/)).toBeInTheDocument()
     expect(screen.getByText(/P2 140 · off 20/)).toBeInTheDocument()
-    expect(screen.getByText(/20 gap × ×1 = 20 damage/)).toBeInTheDocument()
+    expect(screen.getByText(/^20 gap × 1 = 20 damage$/)).toBeInTheDocument()
   })
 
   it('renders victory for P2 and Exit calls resetToSetup', async () => {
-    mockMatch = makeMatch({
+    const match = makeMatch({
       ...baseState,
       phase: 'victory',
       roundNumber: 6,
       lastResult: { ...result, defeated: true, winner: 1 },
     })
-    render(<DuelPanel />)
+    render(<DuelPanel match={match} />)
     expect(screen.getByText(/P2 wins/i)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /exit/i }))
-    expect(mockMatch.resetToSetup).toHaveBeenCalledOnce()
+    expect(match.resetToSetup).toHaveBeenCalledOnce()
   })
 })

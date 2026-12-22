@@ -2,19 +2,27 @@
 
 import { useState, type ReactElement } from 'react'
 import { Button } from '@/lib/ui'
-import { useTapTempo, type UseTapTempoOptions, type TapTempo } from '@/hooks/useTapTempo'
+import { useTapTempo, type TapTempo, type UseTapTempoOptions } from '@/hooks/useTapTempo'
 import { useTempoPlayback, type TempoPlayback } from '@/hooks/useTempoPlayback'
-import { MIN_TARGET_BPM, MAX_TARGET_BPM, type DuelMode } from '@/lib/duel/types'
+import {
+  LISTENS_PER_TURN,
+  MAX_TARGET_BPM,
+  MIN_TARGET_BPM,
+  REQUIRED_TAPS,
+  type DuelMode,
+} from '@/lib/duel/types'
+import { useScreenFocus } from './useScreenFocus'
 
-const REQUIRED_TAPS = 4
 const PLAYBACK_BEATS = 8
-const MAX_REPLAYS = 1
-const DEFAULT_GUESS = Math.round((MIN_TARGET_BPM + MAX_TARGET_BPM) / 2)
 
 export interface DuelTurnProps {
   readonly player: string
   readonly mode: DuelMode
   readonly target: number
+  readonly guess: number
+  readonly listensLeft: number
+  readonly onGuess: (guess: number) => void
+  readonly onListen: () => void
   readonly onSubmit: (answer: number) => void
   readonly useTapTempoImpl?: (opts: UseTapTempoOptions) => TapTempo
   readonly useTempoPlaybackImpl?: () => TempoPlayback
@@ -24,21 +32,27 @@ export function DuelTurn({
   player,
   mode,
   target,
+  guess,
+  listensLeft,
+  onGuess,
+  onListen,
   onSubmit,
   useTapTempoImpl = useTapTempo,
   useTempoPlaybackImpl = useTempoPlayback,
 }: DuelTurnProps): ReactElement {
+  // Both kept here so that leaving the tab puts the turn back behind the privacy gate with no
+  // taps: a gap spent on another tab would be averaged into the tempo.
   const [revealed, setRevealed] = useState(false)
-  const [guess, setGuess] = useState(DEFAULT_GUESS)
-  const [replaysLeft, setReplaysLeft] = useState(MAX_REPLAYS + 1)
-
   const tapTempo = useTapTempoImpl({ requiredTaps: REQUIRED_TAPS, onComplete: onSubmit })
   const playback = useTempoPlaybackImpl()
+  const screenRef = useScreenFocus(revealed)
 
   if (!revealed) {
     return (
-      <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-        <h1 className="text-lg font-semibold text-foreground">{player}&apos;s turn</h1>
+      <div ref={screenRef} className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
+        <h1 tabIndex={-1} className="text-lg font-semibold text-foreground">
+          {player}&apos;s turn
+        </h1>
         <p className="text-sm text-muted-foreground">
           Other player, look away. Press Ready when {player} is set.
         </p>
@@ -55,8 +69,11 @@ export function DuelTurn({
 
   if (mode === 'tap') {
     return (
-      <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-        <h1 className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+      <div ref={screenRef} className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
+        <h1
+          tabIndex={-1}
+          className="font-mono text-xs tracking-widest uppercase text-muted-foreground"
+        >
           Tap this tempo
         </h1>
         <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
@@ -78,20 +95,23 @@ export function DuelTurn({
 
   // guess mode
   return (
-    <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-      <h1 className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+    <div ref={screenRef} className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
+      <h1
+        tabIndex={-1}
+        className="font-mono text-xs tracking-widest uppercase text-muted-foreground"
+      >
         Guess the tempo
       </h1>
       <Button
         size="lg"
-        disabled={replaysLeft <= 0}
+        disabled={listensLeft <= 0}
         onClick={() => {
           playback.play(target, PLAYBACK_BEATS)
-          setReplaysLeft((n) => n - 1)
+          onListen()
         }}
         className="w-40 rounded-full font-mono text-xs tracking-widest uppercase"
       >
-        Listen{replaysLeft <= MAX_REPLAYS ? ` (${replaysLeft} left)` : ''}
+        Listen{listensLeft < LISTENS_PER_TURN ? ` (${listensLeft} left)` : ''}
       </Button>
 
       <div className="w-full">
@@ -101,7 +121,7 @@ export function DuelTurn({
           min={MIN_TARGET_BPM}
           max={MAX_TARGET_BPM}
           value={guess}
-          onChange={(e) => setGuess(Number(e.target.value))}
+          onChange={(e) => onGuess(Number(e.target.value))}
           aria-label="Your guess"
           className="min-h-11 w-full cursor-pointer accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />

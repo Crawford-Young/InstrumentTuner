@@ -112,6 +112,29 @@ describe('useDuelMatch', () => {
     expect(result.current.state.p1Answer).toBeNull()
   })
 
+  it('keeps the guess and the listens used within a turn, and resets them for the next', () => {
+    const { result } = renderHook(() => useDuelMatch(rng))
+    const fresh = { guess: 120, listensLeft: 2 }
+    const useUpTurn = () => {
+      act(() => result.current.setGuess(97))
+      act(() => result.current.spendListen())
+      expect(result.current.state).toMatchObject({ guess: 97, listensLeft: 1 })
+    }
+
+    act(() => result.current.startMatch('guess'))
+    expect(result.current.state).toMatchObject(fresh)
+    useUpTurn()
+    act(() => result.current.submit(97))
+    expect(result.current.state).toMatchObject({ phase: 'p2-turn', ...fresh })
+    useUpTurn()
+    act(() => result.current.submit(97))
+    act(() => result.current.nextRound())
+    expect(result.current.state).toMatchObject({ phase: 'p1-turn', ...fresh })
+    useUpTurn()
+    act(() => result.current.rematch())
+    expect(result.current.state).toMatchObject({ phase: 'p1-turn', ...fresh })
+  })
+
   it('reducer default arm returns the same state reference for unknown action types', () => {
     const { result } = renderHook(() => useDuelMatch(rng))
     const state = result.current.state

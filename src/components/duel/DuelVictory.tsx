@@ -22,7 +22,10 @@ export function DuelVictory({
 }: DuelVictoryProps): ReactElement {
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-      <h1 className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+      <h1
+        tabIndex={-1}
+        className="font-mono text-xs tracking-widest uppercase text-muted-foreground"
+      >
         Match over
       </h1>
       <p className={`text-4xl font-bold tracking-tight ${ACCENT_TEXT}`}>{winner} wins</p>
@@ -43,7 +46,7 @@ export function DuelVictory({
           </span>
         </div>
         <p className="font-mono text-sm tabular-nums text-muted-foreground">
-          {result.gap} gap × ×{result.multiplier} = {result.damage} damage
+          {result.gap} gap × {result.multiplier} = {result.damage} damage
         </p>
       </div>
 

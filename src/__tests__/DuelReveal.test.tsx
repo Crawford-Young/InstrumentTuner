@@ -23,7 +23,7 @@ describe('DuelReveal', () => {
     expect(screen.getByText(/target/i)).toBeInTheDocument()
     expect(screen.getByText('120')).toBeInTheDocument()
     expect(screen.getByText(/P1 wins/i)).toBeInTheDocument()
-    expect(screen.getByText(/20 gap × ×1 = 20 damage/i)).toBeInTheDocument()
+    expect(screen.getByText(/^20 gap × 1 = 20 damage$/)).toBeInTheDocument()
   })
 
   it('renders a tie banner when winner is null', () => {

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
 import { useMetronome } from '@/hooks/useMetronome'
+import { useDuelMatch } from '@/hooks/useDuelMatch'
 import { TunerGauge } from '@/components/TunerGauge'
 import { StringSelector } from '@/components/StringSelector'
 import { MetronomeBeat } from '@/components/MetronomeBeat'
@@ -78,6 +79,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   const { timeDomainData, sampleRate, isRunning, error, start, stop } = useAudioAnalyzer()
   const { detectedFreq, closestNote, centsDeviation } = usePitchDetector(timeDomainData, sampleRate)
   const metronome = useMetronome()
+  const duelMatch = useDuelMatch()
 
   const autoDetectedString =
     detectedFreq !== null ? detectClosestString(detectedFreq, selectedInstrument) : null
@@ -388,7 +390,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
           {/* Duel */}
           <TabsContent value="duel" className="mt-0 flex-1">
             <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8">
-              <DuelPanel />
+              <DuelPanel match={duelMatch} />
             </div>
           </TabsContent>
         </Tabs>
