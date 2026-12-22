@@ -15,7 +15,9 @@ export function DuelReveal({ result, onNext }: DuelRevealProps): ReactElement {
   return (
     <div className="flex w-full max-w-sm flex-col items-center gap-5 text-center">
       {/* No visible title on this screen; the heading names it for screen readers. */}
-      <h1 className="sr-only">Round result</h1>
+      <h1 tabIndex={-1} className="sr-only">
+        Round result
+      </h1>
       <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
         Target <span>{result.target}</span>
       </p>
@@ -33,7 +35,7 @@ export function DuelReveal({ result, onNext }: DuelRevealProps): ReactElement {
         <div className="flex flex-col items-center gap-1">
           <p className={`text-lg font-semibold ${ACCENT_TEXT}`}>{winnerLabel} wins</p>
           <p className="font-mono text-sm tabular-nums text-muted-foreground">
-            {result.gap} gap × ×{result.multiplier} = {result.damage} damage
+            {result.gap} gap × {result.multiplier} = {result.damage} damage
           </p>
         </div>
       ) : (

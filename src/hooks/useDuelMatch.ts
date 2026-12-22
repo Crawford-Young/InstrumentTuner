@@ -1,16 +1,27 @@
 // src/hooks/useDuelMatch.ts
 'use client'
 
-import { useCallback, useReducer } from 'react'
+import { useCallback, useEffect, useReducer } from 'react'
+import { useTapTempo, type TapTempo } from '@/hooks/useTapTempo'
 import { randomTarget, initialPlayer, resolveRound } from '@/lib/duel/scoring'
-import type { DuelMode, DuelState } from '@/lib/duel/types'
+import {
+  DEFAULT_GUESS,
+  LISTENS_PER_TURN,
+  REQUIRED_TAPS,
+  type DuelMode,
+  type DuelState,
+} from '@/lib/duel/types'
 
 type Action =
   | { type: 'START_MATCH'; mode: DuelMode; target: number }
+  | { type: 'SET_GUESS'; guess: number }
+  | { type: 'LISTEN' }
   | { type: 'SUBMIT'; answer: number }
   | { type: 'NEXT_ROUND'; target: number }
   | { type: 'REMATCH'; target: number }
   | { type: 'RESET_TO_SETUP' }
+
+const FRESH_TURN = { guess: DEFAULT_GUESS, listensLeft: LISTENS_PER_TURN } as const
 
 function freshMatch(mode: DuelMode, target: number): DuelState {
   return {
@@ -22,6 +33,7 @@ function freshMatch(mode: DuelMode, target: number): DuelState {
     p2Answer: null,
     lastResult: null,
     roundNumber: 1,
+    ...FRESH_TURN,
   }
 }
 
@@ -34,6 +46,7 @@ const SETUP_STATE: DuelState = {
   p2Answer: null,
   lastResult: null,
   roundNumber: 0,
+  ...FRESH_TURN,
 }
 
 export function duelReducer(state: DuelState, action: Action): DuelState {
@@ -41,9 +54,15 @@ export function duelReducer(state: DuelState, action: Action): DuelState {
     case 'START_MATCH':
       return freshMatch(action.mode, action.target)
 
+    case 'SET_GUESS':
+      return { ...state, guess: action.guess }
+
+    case 'LISTEN':
+      return { ...state, listensLeft: state.listensLeft - 1 }
+
     case 'SUBMIT': {
       if (state.phase === 'p1-turn') {
-        return { ...state, phase: 'p2-turn', p1Answer: action.answer }
+        return { ...state, ...FRESH_TURN, phase: 'p2-turn', p1Answer: action.answer }
       }
       if (state.phase === 'p2-turn' && state.p1Answer !== null) {
         const { players, result } = resolveRound({
@@ -72,6 +91,7 @@ export function duelReducer(state: DuelState, action: Action): DuelState {
         p2Answer: null,
         lastResult: null,
         roundNumber: state.roundNumber + 1,
+        ...FRESH_TURN,
       }
 
     case 'REMATCH':
@@ -88,12 +108,21 @@ export function duelReducer(state: DuelState, action: Action): DuelState {
 export interface DuelMatch {
   readonly state: DuelState
   readonly startMatch: (mode: DuelMode) => void
+  /** Taps of the turn in progress; the last one submits. */
+  readonly tapTempo: TapTempo
+  readonly setGuess: (guess: number) => void
+  /** Use up one listen of the turn in progress. */
+  readonly spendListen: () => void
   readonly submit: (answer: number) => void
   readonly nextRound: () => void
   readonly rematch: () => void
   readonly resetToSetup: () => void
 }
 
+/**
+ * The whole match, including how far the turn in progress has got. Call it above the Duel tab:
+ * the tab unmounts when it is left, and a turn must not get its listens or taps back that way.
+ */
 export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
   const [state, dispatch] = useReducer(duelReducer, SETUP_STATE)
 
@@ -102,6 +131,8 @@ export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
     [rng],
   )
   const submit = useCallback((answer: number) => dispatch({ type: 'SUBMIT', answer }), [])
+  const setGuess = useCallback((guess: number) => dispatch({ type: 'SET_GUESS', guess }), [])
+  const spendListen = useCallback(() => dispatch({ type: 'LISTEN' }), [])
   const nextRound = useCallback(
     () => dispatch({ type: 'NEXT_ROUND', target: randomTarget(rng) }),
     [rng],
@@ -109,5 +140,20 @@ export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
   const rematch = useCallback(() => dispatch({ type: 'REMATCH', target: randomTarget(rng) }), [rng])
   const resetToSetup = useCallback(() => dispatch({ type: 'RESET_TO_SETUP' }), [])
 
-  return { state, startMatch, submit, nextRound, rematch, resetToSetup }
+  const tapTempo = useTapTempo({ requiredTaps: REQUIRED_TAPS, onComplete: submit })
+  const resetTaps = tapTempo.reset
+  // Every turn starts with no taps.
+  useEffect(() => resetTaps(), [state.phase, state.roundNumber, resetTaps])
+
+  return {
+    state,
+    startMatch,
+    tapTempo,
+    setGuess,
+    spendListen,
+    submit,
+    nextRound,
+    rematch,
+    resetToSetup,
+  }
 }

@@ -18,7 +18,9 @@ export function DuelSetup({ onStart }: DuelSetupProps): ReactElement {
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm">
       <div className="flex flex-col items-center gap-1">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Duel</h1>
+        <h1 tabIndex={-1} className="text-xl font-semibold tracking-tight text-foreground">
+          Duel
+        </h1>
         <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
           Local · First to 0 HP
         </p>
@@ -33,7 +35,7 @@ export function DuelSetup({ onStart }: DuelSetupProps): ReactElement {
               variant="outline"
               aria-pressed={isSelected}
               onClick={() => setMode(m.id)}
-              className={`flex h-auto min-h-11 flex-col items-start gap-1 px-4 py-3 text-left ${
+              className={`flex h-auto min-h-11 flex-col items-start gap-1 px-4 py-3 text-left whitespace-normal ${
                 isSelected
                   ? 'border-2 border-accent bg-accent-subtle text-foreground hover:bg-accent-subtle'
                   : 'border border-border bg-background/40 text-foreground hover:bg-surface-raised'

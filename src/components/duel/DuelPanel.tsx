@@ -1,19 +1,40 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { useDuelMatch } from '@/hooks/useDuelMatch'
+import type { DuelMatch } from '@/hooks/useDuelMatch'
 import { STARTING_HP, type PlayerIndex } from '@/lib/duel/types'
 import { DuelSetup } from './DuelSetup'
 import { DuelTurn } from './DuelTurn'
 import { DuelReveal } from './DuelReveal'
 import { DuelVictory } from './DuelVictory'
 import { DuelHud } from './DuelHud'
+import { useScreenFocus } from './useScreenFocus'
 
-export function DuelPanel(): ReactElement {
-  const { state, startMatch, submit, nextRound, rematch, resetToSetup } = useDuelMatch()
+export interface DuelPanelProps {
+  readonly match: DuelMatch
+}
+
+export function DuelPanel({ match }: DuelPanelProps): ReactElement {
+  const { state, startMatch, submit, nextRound, rematch, resetToSetup } = match
+  const screenRef = useScreenFocus(state.phase)
 
   if (state.phase === 'setup') {
-    return <DuelSetup onStart={startMatch} />
+    return (
+      <div ref={screenRef} className="flex w-full flex-col items-center">
+        <DuelSetup onStart={startMatch} />
+      </div>
+    )
+  }
+
+  const turn = {
+    mode: state.mode,
+    target: state.target,
+    tapTempo: match.tapTempo,
+    guess: state.guess,
+    listensLeft: state.listensLeft,
+    onGuess: match.setGuess,
+    onListen: match.spendListen,
+    onSubmit: submit,
   }
 
   const activePlayer: PlayerIndex | null =
@@ -22,25 +43,9 @@ export function DuelPanel(): ReactElement {
   const content = (() => {
     switch (state.phase) {
       case 'p1-turn':
-        return (
-          <DuelTurn
-            key={`p1-${state.roundNumber}`}
-            player="P1"
-            mode={state.mode}
-            target={state.target}
-            onSubmit={submit}
-          />
-        )
+        return <DuelTurn key={`p1-${state.roundNumber}`} player="P1" {...turn} />
       case 'p2-turn':
-        return (
-          <DuelTurn
-            key={`p2-${state.roundNumber}`}
-            player="P2"
-            mode={state.mode}
-            target={state.target}
-            onSubmit={submit}
-          />
-        )
+        return <DuelTurn key={`p2-${state.roundNumber}`} player="P2" {...turn} />
       case 'reveal':
         /* v8 ignore next */
         if (!state.lastResult) return null
@@ -66,7 +71,7 @@ export function DuelPanel(): ReactElement {
   })()
 
   return (
-    <div className="flex w-full max-w-md flex-col items-center gap-6">
+    <div ref={screenRef} className="flex w-full max-w-md flex-col items-center gap-6">
       <DuelHud players={state.players} activePlayer={activePlayer} startingHp={STARTING_HP} />
       <div className="flex w-full flex-col items-center rounded-2xl border border-border bg-surface p-6 shadow-sm">
         {content}
