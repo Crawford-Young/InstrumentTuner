@@ -102,6 +102,16 @@ describe('useDuelMatch', () => {
     expect(result.current.state.phase).toBe('p1-turn')
   })
 
+  it('resetToSetup returns cleanly to setup phase', () => {
+    const { result } = renderHook(() => useDuelMatch(rng))
+    act(() => result.current.startMatch('guess'))
+    act(() => result.current.submit(120))
+    act(() => result.current.resetToSetup())
+    expect(result.current.state.phase).toBe('setup')
+    expect(result.current.state.roundNumber).toBe(0)
+    expect(result.current.state.p1Answer).toBeNull()
+  })
+
   it('reducer default arm returns the same state reference for unknown action types', () => {
     const { result } = renderHook(() => useDuelMatch(rng))
     const state = result.current.state

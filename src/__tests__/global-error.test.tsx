@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+
+vi.mock('next/font/google', () => ({
+  Geist: () => ({ variable: '--font-sans' }),
+  Geist_Mono: () => ({ variable: '--font-mono' }),
+}))
+
 import GlobalError from '@/app/global-error'
 
 function makeError(): Error & { digest?: string } {
@@ -7,8 +13,9 @@ function makeError(): Error & { digest?: string } {
 }
 
 describe('GlobalError', () => {
-  it('renders fallback with home link and digest', () => {
+  it('renders fallback with home link, digest, and theme tokens without forced dark class', () => {
     render(<GlobalError error={makeError()} reset={() => {}} />)
+    expect(document.documentElement.className).not.toContain('dark')
     expect(screen.getByText('Something went wrong')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Go home' })).toHaveAttribute('href', '/')
     expect(screen.getByText('Ref: abc123')).toBeInTheDocument()

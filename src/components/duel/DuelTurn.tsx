@@ -59,7 +59,9 @@ export function DuelTurn({
         <h1 className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
           Tap this tempo
         </h1>
-        <p className="text-7xl font-bold tabular-nums tracking-tight text-foreground">{target}</p>
+        <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
+          {target}
+        </p>
         <p className="font-mono text-xs text-muted-foreground">
           {tapTempo.tapCount}/{REQUIRED_TAPS} taps
         </p>
@@ -93,7 +95,7 @@ export function DuelTurn({
       </Button>
 
       <div className="w-full">
-        <p className="mb-2 text-4xl font-bold tabular-nums text-foreground">{guess}</p>
+        <p className="mb-2 font-mono text-4xl font-bold tabular-nums text-foreground">{guess}</p>
         <input
           type="range"
           min={MIN_TARGET_BPM}
@@ -101,7 +103,7 @@ export function DuelTurn({
           value={guess}
           onChange={(e) => setGuess(Number(e.target.value))}
           aria-label="Your guess"
-          className="w-full accent-accent"
+          className="min-h-11 w-full cursor-pointer accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       </div>
 
