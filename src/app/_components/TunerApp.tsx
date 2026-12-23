@@ -64,6 +64,13 @@ const NOT_PHONE = '[@media(max-width:639px),(max-height:479px)]:hidden'
 // smaller than the phones this layout is for, so there the header stays put.
 const SCROLLS_WITH_PAGE = '[@media(max-width:17em),(max-height:16em)]:static'
 
+// focus() scrolls just far enough to bring an element on screen, which would leave it behind the
+// header, so everything outside the header asks for more room than the header takes. That is at
+// most 9.3rem on a phone (both stop buttons on a row of their own) and 4.6rem from sm up. The
+// header's own controls are left out: focusing one must not scroll the page.
+const CLEAR_OF_HEADER =
+  '[&_:not(header_*)]:scroll-mt-40 sm:[&_:not(header_*)]:scroll-mt-20 [@media(max-width:17em),(max-height:16em)]:[&_:not(header_*)]:scroll-mt-0!'
+
 // Both take whole cents, so the word and the number always agree.
 function getTuneStatus(cents: number | null): string | null {
   if (cents === null) return null
@@ -284,7 +291,10 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     'flex-1 min-h-11 rounded-md px-1 text-sm font-medium transition-all motion-reduce:transition-none lg:px-4'
 
   return (
-    <main ref={mainRef} className="relative flex min-h-screen flex-col bg-background">
+    <main
+      ref={mainRef}
+      className={`relative flex min-h-screen flex-col bg-background ${CLEAR_OF_HEADER}`}
+    >
       <div
         className="pointer-events-none fixed inset-0 -z-10"
         style={{
