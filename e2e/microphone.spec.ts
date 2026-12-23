@@ -3,8 +3,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { microphoneHearing } from './support/microphone'
 
 // Drives the real getUserMedia → AudioContext → pitch-detection path with a fake
-// microphone playing a steady A2 (110 Hz, the guitar's 5th string). Guards the
-// Permissions-Policy grant behaviourally, not just as a header string.
+// microphone playing a steady A2 (110 Hz, the guitar's 5th string). In Chromium it
+// also guards the Permissions-Policy grant behaviourally, not just as a header string.
 const A2_HZ = 110
 const DETECTION_TIMEOUT_MS = 10_000
 

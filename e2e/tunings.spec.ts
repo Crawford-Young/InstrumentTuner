@@ -10,8 +10,9 @@ interface AxeWindow {
   }
 }
 
-// One cent under C#3: a string of Half step down, and no string of standard guitar.
-const C_SHARP_3_HZ = 138.5
+// Five cents over C#3: a string of Half step down, and no string of standard guitar. A whole
+// number, because Firefox takes its fake microphone's frequency as an integer.
+const C_SHARP_3_HZ = 139
 const SPOKEN_TIMEOUT_MS = 10_000
 const MIN_TARGET = 44
 const PICKER_NAMES = [

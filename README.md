@@ -26,17 +26,17 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Scripts
 
-| Command                               | What it does                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `pnpm dev`                            | Dev server (Turbopack)                                                                                 |
-| `pnpm build`                          | Production build                                                                                       |
-| `pnpm start`                          | Serve the production build                                                                             |
-| `pnpm test`                           | Vitest + coverage (100% gate)                                                                          |
-| `pnpm e2e`                            | Playwright E2E in Chromium (boots `pnpm dev` on port 3002)                                             |
-| `pnpm e2e:webkit`, `pnpm e2e:firefox` | The same specs in Safari's and Firefox's engines (`pnpm exec playwright install webkit firefox` first) |
-| `pnpm lint`                           | ESLint                                                                                                 |
-| `pnpm format`                         | Prettier write (`format:check` gates CI)                                                               |
-| `pnpm typecheck`                      | `tsc --noEmit`                                                                                         |
+| Command                               | What it does                                                                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                            | Dev server (Turbopack)                                                                                                            |
+| `pnpm build`                          | Production build                                                                                                                  |
+| `pnpm start`                          | Serve the production build                                                                                                        |
+| `pnpm test`                           | Vitest + coverage (100% gate)                                                                                                     |
+| `pnpm e2e`                            | Playwright E2E in Chromium (boots `pnpm dev` on port 3002)                                                                        |
+| `pnpm e2e:webkit`, `pnpm e2e:firefox` | The specs without `@devtools`, in WebKit (not iPhone Safari) and Firefox (install: `pnpm exec playwright install webkit firefox`) |
+| `pnpm lint`                           | ESLint                                                                                                                            |
+| `pnpm format`                         | Prettier write (`format:check` gates CI)                                                                                          |
+| `pnpm typecheck`                      | `tsc --noEmit`                                                                                                                    |
 
 `pnpm e2e` includes an axe-core accessibility sweep of the Tuner, Note Detector and Metronome tabs (`e2e/axe.spec.ts`). `node axe-duel.mjs` runs one over the Duel flow in dark and light mode against a server on `:3000`.
 

@@ -84,13 +84,17 @@ jobs:
           retention-days: 7
 
   e2e-other-browsers:
-    name: E2E (${{ matrix.browser }})
+    name: E2E (${{ matrix.name }})
     runs-on: ubuntu-24.04
     needs: [lint-and-typecheck, test]
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit, firefox]
+        include:
+          # In two halves, so that the slowest engine doesn't hold up the run.
+          - { name: webkit 1, browser: webkit, shard: 1/2 }
+          - { name: webkit 2, browser: webkit, shard: 2/2 }
+          - { name: firefox, browser: firefox, shard: 1/1 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -111,11 +115,11 @@ jobs:
           pulseaudio --start --exit-idle-time=-1 --load='module-null-sink norewinds=1'
           pactl list short sinks | grep .
       - name: Run E2E tests
-        run: pnpm e2e:${{ matrix.browser }} --reporter=list,html
+        run: pnpm e2e:${{ matrix.browser }} --shard=${{ matrix.shard }} --reporter=list,html
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report-${{ matrix.name }}
           path: playwright-report/
           retention-days: 7

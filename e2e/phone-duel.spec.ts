@@ -1,10 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 
-import { setBrowserFontSize } from './support/browser-font-size'
+import { DEFAULT_FONT_PX, fontSizeTag, setBrowserFontSize } from './support/browser-font-size'
 
 test.use({ hasTouch: true, isMobile: true })
 
-const DEFAULT_FONT_PX = 16
 const LARGE_FONT_PX = 24
 const HUGE_FONT_PX = 32
 const P1_GUESS = 120
@@ -65,7 +64,7 @@ for (const { width, height, fontSize } of [
 ]) {
   test(
     `every new screen shows its heading below the header at ${width}x${height}, ${fontSize}px text`,
-    { tag: '@devtools' },
+    { tag: fontSizeTag(fontSize) },
     async ({ page }) => {
       await page.setViewportSize({ width, height })
       await setBrowserFontSize(page, fontSize)

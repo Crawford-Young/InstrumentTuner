@@ -1,10 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 
-import { setBrowserFontSize } from './support/browser-font-size'
+import { DEFAULT_FONT_PX, fontSizeTag, setBrowserFontSize } from './support/browser-font-size'
 import { microphoneHearing } from './support/microphone'
 
 // Phones with the browser's text size at 150% (24px) or 200% (32px).
-const DEFAULT_FONT_PX = 16
 const LARGE_FONT_PX = 24
 const HUGE_FONT_PX = 32
 const A2_HZ = 110
@@ -104,7 +103,7 @@ for (const { width, height, font, sticky } of [
   const behaviour = sticky ? 'stays at the top' : 'scrolls away with the page'
   test(
     `the header ${behaviour} at ${width}x${height}, ${font}px text`,
-    { tag: '@devtools' },
+    { tag: fontSizeTag(font) },
     async ({ page }) => {
       await openApp(page, width, height, font)
       await page.evaluate((y) => window.scrollTo(0, y), SCROLL_PX)
