@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 import { microphoneHearing } from '../e2e/support/microphone'
 import { APP_URL, DEPLOYMENT } from './support/app'
-import { notes, test, type Site } from './support/site'
+import { test, type Site } from './support/site'
 
 const A2_HZ = 110
 const DETECTION_TIMEOUT_MS = 10_000
@@ -39,7 +39,6 @@ declare global {
 
 const heading = (page: Page): Locator => page.getByRole('heading', { level: 2 }).first()
 const withoutQuery = (path: string): string => path.split('?')[0]
-const missedFiles = (site: Site): string[] => site.missed.filter((path) => path.startsWith(FILES))
 
 /** The worker is there only once it has stored the page. */
 async function workerReady(page: Page): Promise<void> {
@@ -49,18 +48,24 @@ async function workerReady(page: Page): Promise<void> {
 }
 
 async function firstVisit(page: Page, site: Site): Promise<void> {
-  notes.push(`${Date.now()} ==== first visit`)
   await page.goto(site.url)
   await workerReady(page)
 }
 
-/** Nothing of the page that was open before can help the one that opens now. */
-async function openOffline(page: Page, site: Site): Promise<void> {
-  notes.push(`${Date.now()} leave`)
+/**
+ * Nothing of the page that was open before can help the one that opens now. Returns the files
+ * that page asks for in vain, as they come. What the server is asked for is no measure: Firefox
+ * sometimes guesses which files are needed and asks for them before the page.
+ */
+async function openOffline(page: Page, site: Site): Promise<readonly string[]> {
+  const missing: string[] = []
   await page.goto('about:blank')
-  notes.push(`${Date.now()} disconnect`)
   site.disconnect()
+  page.on('requestfailed', (request) => {
+    if (new URL(request.url()).pathname.startsWith(FILES)) missing.push(request.url())
+  })
   await page.goto(site.url)
+  return missing
 }
 
 async function openTab(page: Page, name: string): Promise<void> {
@@ -71,33 +76,11 @@ async function openTab(page: Page, name: string): Promise<void> {
 
 /** The saved set is complete: it shows this version, and nothing it needs is missing. */
 async function expectWorksOffline(page: Page, site: Site, version: string): Promise<void> {
-  await openOffline(page, site)
+  const missing = await openOffline(page, site)
   await expect(heading(page)).toHaveText(version)
   // A tab only opens once the page's scripts have run.
   await openTab(page, 'Metronome')
-  if (missedFiles(site).length > 0) {
-    const seen = await page.evaluate(async () => {
-      const said = new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener('message', ({ data }) => resolve(data))
-        navigator.serviceWorker.startMessages()
-      })
-      navigator.serviceWorker.controller?.postMessage('')
-      return {
-        now: Date.now(),
-        origin: performance.timeOrigin,
-        controller: navigator.serviceWorker.controller?.scriptURL,
-        sheets: document.styleSheets.length,
-        resources: performance.getEntriesByType('resource').map((e) => {
-          const r = e as PerformanceResourceTiming
-          return [r.name.slice(-60), r.initiatorType, Math.round(r.startTime), Math.round(r.workerStart), Math.round(r.responseEnd), r.responseStatus].join(' ')
-        }),
-        worker: await Promise.race([said, new Promise((r) => setTimeout(() => r('silent'), 3000))]),
-      }
-    })
-    console.log(notes.filter((n) => !/missed \/(sw.js|_vercel|guides)|asked .*(_vercel|guides)|asked \/_next/.test(n) || /disconnect/.test(n)).map((n) => `NOTES ${n}`).join('\n'))
-    console.log(JSON.stringify(seen, null, 1).replaceAll('\n', '\nSEEN '))
-  }
-  expect(missedFiles(site)).toEqual([])
+  expect(missing).toEqual([])
 }
 
 const cacheNames = (page: Page): Promise<string[]> => page.evaluate(() => caches.keys())
@@ -170,6 +153,8 @@ async function pageScript(page: Page): Promise<string> {
 }
 
 test.describe('after one visit, without a connection', () => {
+  let missing: readonly string[]
+
   test.beforeEach(async ({ page, site }) => {
     await page.addInitScript(() => {
       window.clickStarts = 0
@@ -180,36 +165,36 @@ test.describe('after one visit, without a connection', () => {
       }
     })
     await firstVisit(page, site)
-    await openOffline(page, site)
+    missing = await openOffline(page, site)
   })
 
-  test('the tuner hears a string', async ({ page, site }) => {
+  test('the tuner hears a string', async ({ page }) => {
     await openTab(page, 'Tuner')
     await page.getByRole('button', { name: 'Start microphone' }).click()
     await expect(page.getByText(/^Detected 1(09|10|11)\.\d Hz$/)).toBeVisible({
       timeout: DETECTION_TIMEOUT_MS,
     })
     await expect(page.getByText('Target A2 · 110.0 Hz')).toBeVisible()
-    expect(missedFiles(site)).toEqual([])
+    expect(missing).toEqual([])
   })
 
-  test('the Note Detector names a note', async ({ page, site }) => {
+  test('the Note Detector names a note', async ({ page }) => {
     await openTab(page, 'Note Detector')
     await page.getByRole('button', { name: 'Start microphone' }).click()
     await expect(page.getByText(/^1(09|10|11)\.\d Hz$/)).toBeVisible({
       timeout: DETECTION_TIMEOUT_MS,
     })
-    expect(missedFiles(site)).toEqual([])
+    expect(missing).toEqual([])
   })
 
-  test('the metronome clicks', async ({ page, site }) => {
+  test('the metronome clicks', async ({ page }) => {
     await openTab(page, 'Metronome')
     await page.getByRole('button', { name: 'Start metronome' }).click()
     await expect.poll(() => page.evaluate(() => window.clickStarts)).toBeGreaterThan(2)
-    expect(missedFiles(site)).toEqual([])
+    expect(missing).toEqual([])
   })
 
-  test('a Duel turn can be played', async ({ page, site }) => {
+  test('a Duel turn can be played', async ({ page }) => {
     await openTab(page, 'Duel')
     await page.getByRole('button', { name: /start match/i }).click()
     await page.getByRole('button', { name: /ready/i }).click()
@@ -219,7 +204,7 @@ test.describe('after one visit, without a connection', () => {
       await page.waitForTimeout(TAP_INTERVAL_MS)
     }
     await expect(page.getByText(/P2's turn/i)).toBeVisible()
-    expect(missedFiles(site)).toEqual([])
+    expect(missing).toEqual([])
   })
 
   test('a guide is not answered with the tuner', async ({ page, site }) => {
