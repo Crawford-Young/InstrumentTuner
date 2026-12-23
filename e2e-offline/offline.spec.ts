@@ -335,6 +335,19 @@ test.describe('a deploy that cannot be stored whole leaves the stored one as it 
 })
 
 test.describe('an answer that is not the home page is shown but not stored', () => {
+  test('some other page', async ({ page, site }) => {
+    await firstVisit(page, site)
+    site.answer('/', (response) =>
+      response
+        .writeHead(200, { 'content-type': 'text/html' })
+        .end('<h2>Sign in to this Wi-Fi</h2>'),
+    )
+    await page.goto(site.url)
+    await expect(heading(page)).toHaveText('Sign in to this Wi-Fi')
+    await saveIsOver(page)
+    await expectWorksOffline(page, site, HEADING)
+  })
+
   test('an error', async ({ page, site }) => {
     await firstVisit(page, site)
     site.answer('/', (response) =>
@@ -430,6 +443,76 @@ test('a new worker that cannot store the page leaves the old one in charge', asy
   await expectWorksOffline(page, site, HEADING)
 })
 
+test.describe('a request that never gets an answer', () => {
+  const SHORT_LIMIT_MS = 1000
+  const PROMPT_MS = 5000
+  const stalled = (): void => undefined
+
+  test.beforeEach(async ({ page, site }) => {
+    await site.deploy('/sw.js', (source) =>
+      source.replace(/(_LIMIT_MS = )[\d_]+/g, `$1${SHORT_LIMIT_MS}`),
+    )
+    await firstVisit(page, site)
+    await deployNext(page, site)
+  })
+
+  /** The visitor leaves before the worker stops waiting. */
+  async function giveUpOn(page: Page, site: Site): Promise<void> {
+    await expect(page.goto(site.url, { timeout: SHORT_LIMIT_MS / 2 })).rejects.toThrow()
+    await page.goto('about:blank')
+  }
+
+  /** The old worker lets go, so the new one can take over and remove everything. */
+  async function expectSwitchWorks(page: Page, site: Site): Promise<void> {
+    await deployWorker(site, 'ENABLED = true', 'ENABLED = false')
+    await page.goto(site.url)
+    await expect.poll(() => cacheNames(page), { timeout: UPDATE_TIMEOUT_MS }).toEqual([])
+    await expect.poll(() => registrations(page)).toBe(0)
+  }
+
+  test('for the page: the stored one is shown', async ({ page, site }) => {
+    site.answer('/', stalled)
+    await page.goto(site.url)
+    await expect(heading(page)).toHaveText(HEADING)
+    await openTab(page, 'Metronome')
+  })
+
+  test('for the page: the next visit is not held up', async ({ page, site }) => {
+    site.answer('/', stalled)
+    await giveUpOn(page, site)
+    site.stopAnswering('/')
+
+    const start = Date.now()
+    await page.goto(site.url)
+    await expect(heading(page)).toHaveText(NEXT_HEADING)
+    expect(Date.now() - start).toBeLessThan(PROMPT_MS)
+    await expectSwitchWorks(page, site)
+  })
+
+  test('for the rest of the page: the next visit is not held up', async ({ page, site }) => {
+    site.answer('/', (response) =>
+      response.writeHead(200, { 'content-type': 'text/html' }).write('<!doctype html><p>Start'),
+    )
+    await giveUpOn(page, site)
+    await page.waitForTimeout(SHORT_LIMIT_MS * 2)
+    site.stopAnswering('/')
+
+    const start = Date.now()
+    await page.goto(site.url)
+    await expect(heading(page)).toHaveText(NEXT_HEADING)
+    expect(Date.now() - start).toBeLessThan(PROMPT_MS)
+    await expectSwitchWorks(page, site)
+  })
+
+  test('for a file: the switch still works', async ({ page, site }) => {
+    const font = await unusedFont(page)
+    site.answer(font, stalled)
+    await page.goto(site.url)
+    await expect.poll(() => site.asked).toContain(`${font}?dpl=${NEXT_DEPLOYMENT}`)
+    await expectSwitchWorks(page, site)
+  })
+})
+
 test.describe('the switch', () => {
   const pages = [
     ['with the page as it was', undefined],
@@ -464,4 +547,16 @@ test.describe('the switch', () => {
       await expect(page.goto(site.url)).rejects.toThrow()
     })
   }
+
+  test('removes the worker even if its caches cannot be removed', async ({ page, site }) => {
+    await firstVisit(page, site)
+    await site.deploy(
+      '/sw.js',
+      (source) => `
+        CacheStorage.prototype.delete = () => Promise.reject(new Error('Broken'))
+        ${source.replace('ENABLED = true', 'ENABLED = false')}`,
+    )
+    await page.goto(site.url)
+    await expect.poll(() => registrations(page), { timeout: UPDATE_TIMEOUT_MS }).toBe(0)
+  })
 })

@@ -5,6 +5,10 @@ import { test as base } from '@playwright/test'
 
 import { APP_URL, sitePort } from './app'
 
+// The tests bring their own switch, so that they still pass on the day it is used.
+const SWITCHED_ON = 'const ENABLED = true'
+const SWITCHED_OFF = 'const ENABLED = false'
+
 type Answer = (response: ServerResponse) => void
 type Edit = (text: string) => string
 
@@ -22,7 +26,7 @@ export interface Site {
   readonly disconnect: () => void
   /** Serves the build's own file with changes, as a new deploy would. */
   readonly deploy: (path: string, edit: Edit) => Promise<void>
-  /** Answers a path, whatever its query, instead of the build. */
+  /** Answers a path, whatever its query, instead of what is deployed. */
   readonly answer: (path: string, answer: Answer) => void
   readonly stopAnswering: (path: string) => void
 }
@@ -49,6 +53,7 @@ function toApp(request: IncomingMessage, response: ServerResponse): void {
 }
 
 async function openSite(port: number): Promise<RunningSite> {
+  const deployed = new Map<string, Answer>()
   const answers = new Map<string, Answer>()
   const asked: string[] = []
   const missed: string[] = []
@@ -62,7 +67,8 @@ async function openSite(port: number): Promise<RunningSite> {
       request.socket.destroy()
       return
     }
-    const answer = answers.get(path.split('?')[0])
+    const [name] = path.split('?')
+    const answer = answers.get(name) ?? deployed.get(name)
     if (answer) answer(response)
     else toApp(request, response)
   })
@@ -80,12 +86,12 @@ async function openSite(port: number): Promise<RunningSite> {
     },
     deploy: async (path, edit) => {
       const built = await fetch(`${APP_URL}${path}`)
-      const edited = edit(await built.text())
+      const edited = edit((await built.text()).replace(SWITCHED_OFF, SWITCHED_ON))
       const headers = {
         'content-type': built.headers.get('content-type') ?? '',
         'cache-control': built.headers.get('cache-control') ?? '',
       }
-      answers.set(path, (response) => response.writeHead(200, headers).end(edited))
+      deployed.set(path, (response) => response.writeHead(200, headers).end(edited))
     },
     answer: (path, answer) => {
       answers.set(path, answer)
@@ -105,6 +111,7 @@ async function openSite(port: number): Promise<RunningSite> {
 export const test = base.extend<{ readonly site: Site }>({
   site: async ({}, provide, testInfo) => {
     const { site, close } = await openSite(sitePort(testInfo.parallelIndex))
+    await site.deploy('/sw.js', (source) => source)
     await provide(site)
     await close()
   },
