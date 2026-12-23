@@ -14,7 +14,16 @@ const THEMES = ['dark', 'light']
 // (target 160) just costs another loop, and this cap bounds the loop.
 const MAX_ROUNDS = 20
 
+// A new Duel screen ignores presses for a little less than this.
+const LOOK_MS = 700
+
 const AXE = axeSource()
+
+async function press(button) {
+  await button.waitFor()
+  await button.page().waitForTimeout(LOOK_MS)
+  await button.click()
+}
 
 async function runAxe(page, label) {
   await page.addScriptTag({ content: AXE })
@@ -38,13 +47,13 @@ async function runAxe(page, label) {
 
 async function playTurn(page, player, guessToEnd) {
   await page.getByRole('heading', { level: 1, name: `${player}'s turn` }).waitFor()
-  await page.getByRole('button', { name: /ready/i }).click()
+  await press(page.getByRole('button', { name: /ready/i }))
   if (guessToEnd) {
     const slider = page.getByRole('slider', { name: /your guess/i })
     await slider.focus()
     await page.keyboard.press('End')
   }
-  await page.getByRole('button', { name: /submit/i }).click()
+  await press(page.getByRole('button', { name: /submit/i }))
 }
 
 const browser = await chromium.launch()
@@ -66,9 +75,9 @@ async function openDuel(theme) {
 for (const theme of THEMES) {
   const { ctx, page } = await openDuel(theme)
   await page.getByRole('button', { name: /tap the bpm/i }).click()
-  await page.getByRole('button', { name: /start match/i }).click()
+  await press(page.getByRole('button', { name: /start match/i }))
   total += await runAxe(page, `tap: privacy gate (${theme})`)
-  await page.getByRole('button', { name: /ready/i }).click()
+  await press(page.getByRole('button', { name: /ready/i }))
   await page.getByRole('button', { name: /^tap$/i }).waitFor()
   total += await runAxe(page, `tap turn (${theme})`)
   await ctx.close()
@@ -79,12 +88,12 @@ for (const theme of THEMES) {
   total += await runAxe(page, `setup (${theme})`)
 
   await page.getByRole('button', { name: /guess the bpm/i }).click()
-  await page.getByRole('button', { name: /start match/i }).click()
+  await press(page.getByRole('button', { name: /start match/i }))
   total += await runAxe(page, `privacy gate (${theme})`)
 
-  await page.getByRole('button', { name: /ready/i }).click()
+  await press(page.getByRole('button', { name: /ready/i }))
   total += await runAxe(page, `guess turn (${theme})`)
-  await page.getByRole('button', { name: /submit/i }).click()
+  await press(page.getByRole('button', { name: /submit/i }))
   await playTurn(page, 'P2', true)
 
   const resultHeading = page.getByRole('heading', { level: 1, name: /round result|match over/i })
@@ -98,7 +107,7 @@ for (const theme of THEMES) {
       resultSwept = true
     }
     if (round >= MAX_ROUNDS) throw new Error(`no victory after ${MAX_ROUNDS} rounds`)
-    await page.getByRole('button', { name: /next round/i }).click()
+    await press(page.getByRole('button', { name: /next round/i }))
     await playTurn(page, 'P1', false)
     await playTurn(page, 'P2', true)
     await resultHeading.waitFor()

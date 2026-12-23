@@ -53,6 +53,12 @@ vi.stubGlobal(
 )
 vi.stubGlobal('cancelAnimationFrame', vi.fn())
 
+// jsdom stamps events with the wall clock; browsers use the clock of performance.now().
+Object.defineProperty(Event.prototype, 'timeStamp', {
+  configurable: true,
+  get: () => performance.now(),
+})
+
 // jsdom has no layout, so it doesn't implement this.
 Element.prototype.scrollIntoView = vi.fn()
 

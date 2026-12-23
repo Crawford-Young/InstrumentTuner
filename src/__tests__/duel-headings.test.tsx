@@ -1,11 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 
 import { DuelReveal } from '@/components/duel/DuelReveal'
 import { DuelVictory } from '@/components/duel/DuelVictory'
 import type { RoundResult } from '@/lib/duel/types'
-import { TurnWithMatch } from '@/test/duel'
+import { look, press, setUpDuel, TurnWithMatch } from '@/test/duel'
 
 // Every Duel screen names itself with exactly one h1 (#41): DuelSetup already
 // did; the turn, reveal and victory screens had none.
@@ -28,6 +27,8 @@ function onlyHeading(): HTMLElement {
   return headings[0]
 }
 
+setUpDuel()
+
 describe('Duel screen headings', () => {
   it('names the privacy gate after the player whose turn it is', () => {
     render(<TurnWithMatch player="P2" mode="tap" target={120} onSubmit={vi.fn()} />)
@@ -36,13 +37,13 @@ describe('Duel screen headings', () => {
 
   it('names the tap challenge', async () => {
     render(<TurnWithMatch player="P1" mode="tap" target={120} onSubmit={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button', { name: /ready/i }))
+    await press(/ready/i)
     expect(onlyHeading()).toHaveTextContent('Tap this tempo')
   })
 
   it('names the guess challenge', async () => {
     render(<TurnWithMatch player="P1" mode="guess" target={120} onSubmit={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button', { name: /ready/i }))
+    await press(/ready/i)
     expect(onlyHeading()).toHaveTextContent('Guess the tempo')
   })
 
@@ -53,6 +54,7 @@ describe('Duel screen headings', () => {
       render(<TurnWithMatch player="P1" mode={mode} target={120} onSubmit={vi.fn()} />)
       const gate = onlyHeading()
       gate.focus()
+      look()
       fireEvent.click(screen.getByRole('button', { name: /ready/i }))
       expect(onlyHeading()).not.toBe(gate)
       expect(onlyHeading()).toHaveFocus()

@@ -1,7 +1,7 @@
 // src/hooks/useDuelMatch.ts
 'use client'
 
-import { useCallback, useReducer } from 'react'
+import { useCallback, useEffect, useReducer } from 'react'
 import { randomTarget, initialPlayer, resolveRound } from '@/lib/duel/scoring'
 import { DEFAULT_GUESS, LISTENS_PER_TURN, type DuelMode, type DuelState } from '@/lib/duel/types'
 
@@ -98,6 +98,11 @@ export function duelReducer(state: DuelState, action: Action): DuelState {
   }
 }
 
+// The match so far, for as long as the page stays loaded: following a link to a guide unmounts the
+// app, and Back mounts it again. Only an effect writes it, so never the server: its HTML and a
+// fresh load both start from setup.
+let keptState = SETUP_STATE
+
 export interface DuelMatch {
   readonly state: DuelState
   readonly startMatch: (mode: DuelMode) => void
@@ -113,10 +118,15 @@ export interface DuelMatch {
 /**
  * The whole match, including how far the turn in progress has got. Call it above the Duel tab:
  * the tab unmounts when it is left, and a turn must not get its listens back that way.
+ * It also survives leaving the page by a link, but not a reload.
  * Taps are not kept: time spent away would count as a gap between two of them.
  */
 export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
-  const [state, dispatch] = useReducer(duelReducer, SETUP_STATE)
+  const [state, dispatch] = useReducer(duelReducer, keptState)
+
+  useEffect(() => {
+    keptState = state
+  }, [state])
 
   const startMatch = useCallback(
     (mode: DuelMode) => dispatch({ type: 'START_MATCH', mode, target: randomTarget(rng) }),

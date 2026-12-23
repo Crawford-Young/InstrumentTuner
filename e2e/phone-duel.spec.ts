@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
 import { DEFAULT_FONT_PX, fontSizeTag, setBrowserFontSize } from './support/browser-font-size'
+import { LOOK_MS, press } from './support/duel'
 import { resizeTo } from './support/viewport'
 
 test.use({ hasTouch: true, isMobile: true })
@@ -39,21 +40,21 @@ async function playMatch(page: Page, onScreen: (title: string) => Promise<void>)
       ['P2', P2_GUESS],
     ] as const) {
       await arriveAt(`${player}'s turn`)
-      await button(page, /ready/i).tap()
+      await press(button(page, /ready/i), 'tap')
       await arriveAt('Guess the tempo')
       await page.getByRole('slider', { name: 'Your guess' }).fill(String(guess))
-      await button(page, /submit/i).tap()
+      await press(button(page, /submit/i), 'tap')
     }
   }
 
   await button(page, /guess the bpm/i).tap()
-  await button(page, /start match/i).tap()
+  await press(button(page, /start match/i), 'tap')
   await playRound()
   await arriveAt('Round result')
-  await button(page, /next round/i).tap()
+  await press(button(page, /next round/i), 'tap')
   await playRound()
   await arriveAt('Match over')
-  await button(page, /exit/i).tap()
+  await press(button(page, /exit/i), 'tap')
   await arriveAt('Duel')
 }
 
@@ -79,6 +80,44 @@ for (const { width, height, fontSize } of [
       })
     },
   )
+}
+
+const TAPS_PER_TURN = 4
+const BEAT_MS = 500
+const DOUBLE_TAP_MS = 120
+
+for (const { width, height } of [
+  { width: 390, height: 664 },
+  { width: 320, height: 568 },
+]) {
+  test(`a double tap skips no screen at ${width}x${height}`, async ({ page }) => {
+    await resizeTo(page, { width, height })
+    await openDuel(page)
+    /** Two quick taps on the spot where the button is now. */
+    const doubleTap = async (name: RegExp): Promise<void> => {
+      const { x, y, width: w, height: h } = (await button(page, name).boundingBox())!
+      const tap = () => page.touchscreen.tap(x + w / 2, y + h / 2)
+      await tap()
+      await page.waitForTimeout(DOUBLE_TAP_MS)
+      await tap()
+    }
+    const tapTurn = async (): Promise<void> => {
+      await press(button(page, /ready/i), 'tap')
+      for (let i = 1; i < TAPS_PER_TURN; i++) {
+        await button(page, /^tap$/i).tap()
+        await page.waitForTimeout(BEAT_MS)
+      }
+      await doubleTap(/^tap$/i)
+    }
+
+    await page.waitForTimeout(LOOK_MS)
+    await doubleTap(/start match/i)
+    await expect(heading(page)).toHaveText("P1's turn")
+    await tapTurn()
+    await expect(heading(page)).toHaveText("P2's turn")
+    await tapTurn()
+    await expect(heading(page)).toHaveText('Round result')
+  })
 }
 
 test('the page stays put when the new heading is already in view', async ({ page }) => {

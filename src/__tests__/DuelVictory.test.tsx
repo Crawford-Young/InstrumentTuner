@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { DuelVictory } from '@/components/duel/DuelVictory'
 import type { RoundResult } from '@/lib/duel/types'
+import { press, setUpDuel } from '@/test/duel'
 
 const result: RoundResult = {
   target: 128,
@@ -16,6 +16,8 @@ const result: RoundResult = {
   damage: 72,
   defeated: true,
 }
+
+setUpDuel()
 
 describe('DuelVictory', () => {
   it('names the winner and round count', () => {
@@ -62,8 +64,8 @@ describe('DuelVictory', () => {
     render(
       <DuelVictory winner="P1" rounds={3} result={result} onRematch={onRematch} onExit={onExit} />,
     )
-    await userEvent.click(screen.getByRole('button', { name: /rematch/i }))
-    await userEvent.click(screen.getByRole('button', { name: /exit/i }))
+    await press(/rematch/i)
+    await press(/exit/i)
     expect(onRematch).toHaveBeenCalled()
     expect(onExit).toHaveBeenCalled()
   })

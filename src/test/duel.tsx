@@ -1,4 +1,7 @@
 import type { ReactElement } from 'react'
+import { act, renderHook, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, vi } from 'vitest'
 import { DuelPanel } from '@/components/duel/DuelPanel'
 import { DuelTurn, type DuelTurnProps } from '@/components/duel/DuelTurn'
 import { useDuelMatch } from '@/hooks/useDuelMatch'
@@ -23,4 +26,29 @@ export function TurnWithMatch(props: TurnWithMatchProps): ReactElement {
       {...props}
     />
   )
+}
+
+/** Longer than a new screen ignores presses for. */
+const LOOK_MS = 700
+
+/** For a test file that plays Duel: a clock that only moves when told to, and no match left over. */
+export function setUpDuel(): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    const { result } = renderHook(() => useDuelMatch())
+    act(() => result.current.resetToSetup())
+  })
+}
+
+/** Players look at a new screen before they press anything on it. */
+export function look(): void {
+  vi.advanceTimersByTime(LOOK_MS)
+}
+
+export async function press(name: RegExp, user = userEvent.setup()): Promise<void> {
+  look()
+  await user.click(screen.getByRole('button', { name }))
 }

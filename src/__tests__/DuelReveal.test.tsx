@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { DuelReveal } from '@/components/duel/DuelReveal'
 import type { RoundResult } from '@/lib/duel/types'
+import { press, setUpDuel } from '@/test/duel'
 
 const result: RoundResult = {
   target: 120,
@@ -16,6 +16,8 @@ const result: RoundResult = {
   damage: 20,
   defeated: false,
 }
+
+setUpDuel()
 
 describe('DuelReveal', () => {
   it('shows target, both distances, winner and damage', () => {
@@ -41,7 +43,7 @@ describe('DuelReveal', () => {
   it('Next Round fires onNext', async () => {
     const onNext = vi.fn()
     render(<DuelReveal result={result} onNext={onNext} />)
-    await userEvent.click(screen.getByRole('button', { name: /next round/i }))
+    await press(/next round/i)
     expect(onNext).toHaveBeenCalled()
   })
 })
