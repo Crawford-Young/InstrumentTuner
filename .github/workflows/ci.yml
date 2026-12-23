@@ -107,15 +107,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install the browser
         run: pnpm exec playwright install ${{ matrix.browser }} --with-deps
-      # Runners have no sound card, and in Firefox an AudioContext's clock waits for an output.
-      # PulseAudio's null sink is a silent one. PulseAudio quits after 20 idle seconds unless told
-      # not to, and without norewinds the sink's 2 s buffer delays the clock's start by as much.
-      - name: Start a virtual sound output
+      - name: Start a silent sound output
         if: matrix.browser == 'firefox'
-        run: |
-          sudo apt-get install -y pulseaudio pulseaudio-utils
-          pulseaudio --start --exit-idle-time=-1 --load='module-null-sink norewinds=1'
-          pactl list short sinks | grep .
+        uses: ./.github/actions/silent-sound-output
       - name: Run E2E tests
         run: pnpm e2e:${{ matrix.browser }} --shard=${{ matrix.shard }} --reporter=list,html
       - name: Upload Playwright report
@@ -123,5 +117,32 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.name }}
+          path: playwright-report/
+          retention-days: 7
+
+  e2e-offline:
+    name: E2E (offline)
+    runs-on: ubuntu-24.04
+    needs: [lint-and-typecheck, test]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install chromium webkit firefox --with-deps
+      - name: Start a silent sound output
+        uses: ./.github/actions/silent-sound-output
+      # One production build serves all three browsers.
+      - name: Run the offline tests
+        run: pnpm exec playwright test --config=playwright.offline.config.ts
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-offline
           path: playwright-report/
           retention-days: 7

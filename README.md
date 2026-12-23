@@ -36,6 +36,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm test`                           | Vitest + coverage (100% gate)                                                                                                     |
 | `pnpm e2e`                            | Playwright E2E in Chromium (boots `pnpm dev` on port 3002)                                                                        |
 | `pnpm e2e:webkit`, `pnpm e2e:firefox` | The specs without `@devtools`, in WebKit (not iPhone Safari) and Firefox (install: `pnpm exec playwright install webkit firefox`) |
+| `pnpm e2e:offline`                    | The offline tests in Chromium, on a production build they make (ports 3095–3099)                                                  |
 | `pnpm lint`                           | ESLint                                                                                                                            |
 | `pnpm format`                         | Prettier write (`format:check` gates CI)                                                                                          |
 | `pnpm typecheck`                      | `tsc --noEmit`                                                                                                                    |
@@ -45,6 +46,7 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Architecture
 
 - **Pure logic** lives in `src/lib/` (`tempo.ts`, `duel/scoring.ts`, `duel/types.ts`, `audio/click.ts`) — framework-free and unit-tested in isolation.
+- **Offline**: `public/sw.js` keeps the home page and its files, so the four tools open without a connection after one visit; `src/components/OfflineSupport.tsx` registers it. Ads, analytics and guides stay online. How to turn it off: CLAUDE.md "Offline".
 - **Hooks** in `src/hooks/` (`useMetronome`, `useDuelMatch`, `useTapTempo`, `useTempoPlayback`, `useAudioAnalyzer`, `usePitchDetector`) hold stateful behavior.
 - **Components** in `src/components/` compose the UI; `src/components/duel/` holds the Duel feature set.
 - **Crawlability** (adsense-w1): `src/lib/site-routes.ts` owns `SITE_URL` + the route list; `src/app/robots.ts` and `src/app/sitemap.ts` are thin wrappers over it (logic stays in `src/lib/` — `src/app/**` is outside the coverage config). `/privacy` (`src/app/privacy/page.tsx`) is linked from a minimal footer added below the tab panels — without that footer the page would be a crawl orphan, since the sitemap alone does not satisfy a link-following review.

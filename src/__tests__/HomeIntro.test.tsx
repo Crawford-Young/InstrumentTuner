@@ -25,6 +25,15 @@ describe('HomeIntro', () => {
     }
   })
 
+  it('says that the tools work offline, in one line', () => {
+    render(<HomeIntro />)
+    expect(
+      screen.getAllByText(
+        /After your first visit, all four tools also open without a connection\./,
+      ),
+    ).toHaveLength(1)
+  })
+
   it('links the three starter guides by title to their pages', () => {
     render(<HomeIntro />)
     expect(screen.getByRole('link', { name: 'How to Tune a Guitar by Ear' })).toHaveAttribute(
