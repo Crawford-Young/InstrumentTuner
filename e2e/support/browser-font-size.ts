@@ -6,8 +6,8 @@ export const DEFAULT_FONT_PX = 16
 export const fontSizeTag = (px: number): string[] => (px === DEFAULT_FONT_PX ? [] : ['@devtools'])
 
 /**
- * Tests that use it carry `fontSizeTag`, or @devtools when they never use the default size.
  * The text size set in the browser; unlike a style on <html>, it also moves em and rem queries.
+ * Tests that use it carry `fontSizeTag`, or @devtools when they never use the default size.
  */
 export async function setBrowserFontSize(page: Page, standard: number): Promise<void> {
   if (standard === DEFAULT_FONT_PX) return

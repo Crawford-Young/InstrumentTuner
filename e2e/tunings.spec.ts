@@ -11,9 +11,9 @@ interface AxeWindow {
   }
 }
 
-// Five cents over C#3: a string of Half step down, and no string of standard guitar. A whole
-// number, because Firefox takes its fake microphone's frequency as an integer.
-const C_SHARP_3_HZ = 139
+// A string of Half step down, and no string of standard guitar. Firefox takes its fake
+// microphone's frequency as an integer, and this note is one to within a hundredth of a hertz.
+const F_SHARP_3_HZ = 185
 const SPOKEN_TIMEOUT_MS = 10_000
 const MIN_TARGET = 44
 const PICKER_NAMES = [
@@ -33,7 +33,7 @@ test.use({
   hasTouch: true,
   isMobile: true,
   viewport: { width: 390, height: 664 },
-  ...microphoneHearing(C_SHARP_3_HZ),
+  ...microphoneHearing(F_SHARP_3_HZ),
 })
 
 const picker = (page: Page): Locator => page.getByRole('combobox', { name: 'Instrument' })
@@ -66,11 +66,11 @@ async function pick(page: Page, name: string): Promise<void> {
 test('an alternate tuning is matched against its own strings', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Start microphone' }).click()
-  await expect(page.getByText('Target D3 · 146.8 Hz')).toBeVisible()
+  await expect(page.getByText('Target G3 · 196.0 Hz')).toBeVisible()
 
   await pick(page, 'Half step down')
-  await expect(page.getByText('Target C#3 · 138.6 Hz')).toBeVisible()
-  await expect(page.getByRole('status')).toHaveText('C sharp 3: Tuned', {
+  await expect(page.getByText('Target F#3 · 185.0 Hz')).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('F sharp 3: Tuned', {
     timeout: SPOKEN_TIMEOUT_MS,
   })
 })
@@ -84,10 +84,10 @@ test('Chromatic names the nearest note without the card changing size', async ({
   const idle = await card.boundingBox()
 
   await page.getByRole('button', { name: 'Start microphone' }).click()
-  await expect(page.getByRole('tabpanel').getByText('C#3', { exact: true })).toBeVisible()
-  await expect(page.getByText('Target C#3 · 138.6 Hz')).toBeVisible()
+  await expect(page.getByRole('tabpanel').getByText('F#3', { exact: true })).toBeVisible()
+  await expect(page.getByText('Target F#3 · 185.0 Hz')).toBeVisible()
   expect(await card.boundingBox()).toEqual(idle)
-  await expect(page.getByRole('status')).toHaveText('C sharp 3: Tuned', {
+  await expect(page.getByRole('status')).toHaveText('F sharp 3: Tuned', {
     timeout: SPOKEN_TIMEOUT_MS,
   })
 })
@@ -159,20 +159,26 @@ for (const [width, height] of [
   [320, 454],
   [667, 331],
 ]) {
+  test(`the open picker stays on screen at ${width}x${height}`, async ({ page }) => {
+    await resizeTo(page, { width, height })
+    await page.goto('/')
+    await picker(page).click()
+    const box = (await page.getByRole('listbox').boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+    await expect(page.getByRole('option', { name: 'Guitar', exact: true })).toBeInViewport({
+      ratio: 1,
+    })
+  })
+
   test(
-    `the open picker stays on screen at ${width}x${height}`,
+    `a finger reaches the last option of the open picker at ${width}x${height}`,
     { tag: '@devtools' },
     async ({ page }) => {
       await resizeTo(page, { width, height })
       await page.goto('/')
       await picker(page).click()
       const box = (await page.getByRole('listbox').boundingBox())!
-      expect(box.y).toBeGreaterThanOrEqual(0)
-      expect(box.y + box.height).toBeLessThanOrEqual(height)
-      await expect(page.getByRole('option', { name: 'Guitar', exact: true })).toBeInViewport({
-        ratio: 1,
-      })
-
       const chromatic = page.getByRole('option', { name: 'Chromatic' })
       await expect(async () => {
         await swipeUp(page, box)
@@ -203,7 +209,7 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await violations(page)).toEqual([])
 
     await page.getByRole('button', { name: 'Start microphone' }).click()
-    await expect(page.getByRole('status')).toHaveText('C sharp 3: Tuned', {
+    await expect(page.getByRole('status')).toHaveText('F sharp 3: Tuned', {
       timeout: SPOKEN_TIMEOUT_MS,
     })
     expect(await violations(page)).toEqual([])

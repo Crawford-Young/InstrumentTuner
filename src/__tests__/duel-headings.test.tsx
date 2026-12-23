@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { DuelReveal } from '@/components/duel/DuelReveal'
@@ -45,6 +45,19 @@ describe('Duel screen headings', () => {
     await userEvent.click(screen.getByRole('button', { name: /ready/i }))
     expect(onlyHeading()).toHaveTextContent('Guess the tempo')
   })
+
+  // Safari leaves focus on the gate's heading when Ready is clicked.
+  it.each(['tap', 'guess'] as const)(
+    'moves focus to a new heading for the %s challenge even when the gate heading has it',
+    (mode) => {
+      render(<TurnWithMatch player="P1" mode={mode} target={120} onSubmit={vi.fn()} />)
+      const gate = onlyHeading()
+      gate.focus()
+      fireEvent.click(screen.getByRole('button', { name: /ready/i }))
+      expect(onlyHeading()).not.toBe(gate)
+      expect(onlyHeading()).toHaveFocus()
+    },
+  )
 
   it('names the round result for screen readers', () => {
     render(<DuelReveal result={result} onNext={vi.fn()} />)

@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
@@ -256,13 +256,20 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
   // Tab moves focus right after the key goes down. Firefox then leaves a control that is partly
   // behind the header where it is, so once focus has moved, scroll the rest of it into view.
-  const showFocused = (event: KeyboardEvent) => {
-    if (event.key !== 'Tab') return
-    requestAnimationFrame(() => {
-      const focused = document.activeElement
-      if (mainRef.current?.contains(focused)) focused?.scrollIntoView({ block: 'nearest' })
-    })
-  }
+  // Listens on the document because Tab may be pressed while nothing has focus.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const before = document.activeElement
+      requestAnimationFrame(() => {
+        const focused = document.activeElement
+        if (focused === before || !mainRef.current?.contains(focused)) return
+        focused?.scrollIntoView({ block: 'nearest' })
+      })
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const stopFromHeader = (stopSound: () => void) => {
     stopSound()
@@ -304,7 +311,6 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   return (
     <main
       ref={mainRef}
-      onKeyDown={showFocused}
       className={`relative flex min-h-screen flex-col bg-background ${CLEAR_OF_HEADER}`}
     >
       <div

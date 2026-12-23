@@ -62,6 +62,7 @@ jobs:
   e2e:
     name: E2E
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: [lint-and-typecheck, test]
     steps:
       - uses: actions/checkout@v7
@@ -86,6 +87,7 @@ jobs:
   e2e-other-browsers:
     name: E2E (${{ matrix.name }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: [lint-and-typecheck, test]
     strategy:
       fail-fast: false
