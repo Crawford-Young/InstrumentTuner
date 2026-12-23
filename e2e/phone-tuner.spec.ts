@@ -281,11 +281,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addScriptTag({ content: axeSource() })
     const violations = await page.evaluate(async () => {
       const { axe } = window as unknown as AxeWindow
-      const result = await axe.run(
-        // The red Stop button's light contrast is the library's destructive token.
-        { exclude: ['[aria-label="Stop microphone"]'] },
-        { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } },
-      )
+      const result = await axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+      })
       return result.violations.map(({ id }) => id)
     })
     expect(violations).toEqual([])
