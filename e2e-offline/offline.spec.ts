@@ -49,12 +49,14 @@ async function workerReady(page: Page): Promise<void> {
 }
 
 async function firstVisit(page: Page, site: Site): Promise<void> {
+  notes.push(`${Date.now()} ==== first visit`)
   await page.goto(site.url)
   await workerReady(page)
 }
 
 /** Nothing of the page that was open before can help the one that opens now. */
 async function openOffline(page: Page, site: Site): Promise<void> {
+  notes.push(`${Date.now()} leave`)
   await page.goto('about:blank')
   notes.push(`${Date.now()} disconnect`)
   site.disconnect()
@@ -92,7 +94,7 @@ async function expectWorksOffline(page: Page, site: Site, version: string): Prom
         worker: await Promise.race([said, new Promise((r) => setTimeout(() => r('silent'), 3000))]),
       }
     })
-    console.log(notes.slice(-60).map((n) => `NOTES ${n}`).join('\n'))
+    console.log(notes.filter((n) => !/missed \/(sw.js|_vercel|guides)|asked .*(_vercel|guides)|asked \/_next/.test(n) || /disconnect/.test(n)).map((n) => `NOTES ${n}`).join('\n'))
     console.log(JSON.stringify(seen, null, 1).replaceAll('\n', '\nSEEN '))
   }
   expect(missedFiles(site)).toEqual([])
