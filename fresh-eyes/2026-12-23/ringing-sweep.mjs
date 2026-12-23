@@ -13,10 +13,10 @@ function make({sr,B,off,gap,phase,atk,seed=1,amp=0}){let s=seed*7919;const r=()=
  return x}
 const [sr,gap,jit]=process.argv.slice(4).map(Number),nn=r=>r?K.find(k=>Math.abs(1200*Math.log2(r/G[k]))<70)||r.toFixed(0):'-'
 let s=99;const r=()=>(s=(s*16807)%2147483647)/2147483647
-const T={live:K.map(()=>[]),fix:K.map(()=>[])},bad=[]
+const score={live:K.map(()=>[]),fix:K.map(()=>[])},bad=[]
 for(let i=0;i<24;i++){const seed=i+1,off=[0,-20,'rand'][i%3],x=make({sr,B:6e-5,off,gap,phase:1,seed}),z=hp(x,sr),sh=Math.floor(r()*sr/27)
  const times={live:60,fix:27};for(const w of ['live','fix']){let h=[],mem={current:null,before:null},prev=null;const H=w==='live'?7:3,tr=[]
   for(let e=8192+sh;e<=x.length;e+=sr/times[w]*(jit&&w==='fix'?.9+.6*r()*(r()<.15?2:.5):1)){const E=Math.floor(e/128)*128;if(E<8192)continue;const b=(w==='live'?x:z).subarray(E-8192,E),f=w==='live'?V.detectPitchYIN(b,sr,prev):F.detectPitchYIN(b,sr,mem)
    if(f!==null){const v=h.filter(q=>q!==null);if(v.length&&Math.abs(1200*Math.log2(f/med(v)))>800)h.length=0}h.push(f);if(h.length>H)h.shift();const v=h.filter(q=>q!==null),m=v.length?med(v):null;if(v.length)prev=m;tr.push([E/sr,m])}
-  K.forEach((k,j)=>{const a=.5+j*gap,fr=tr.filter(([t])=>t>a+.35&&t<a+Math.min(gap,1.5));T[w][j].push(fr.filter(q=>nn(q[1])===k).length/fr.length)})}}
-console.log(`${sr} Hz, ${gap} s apart${jit?', uneven timing':''}: strings wrong for over a quarter of the time, of 24 runs`);for(const w of ['live','fix'])console.log('  '+w.padEnd(5)+K.map((k,j)=>`${k} ${T[w][j].filter(v=>v<.75).length}`).join('  '))
+  K.forEach((k,j)=>{const a=.5+j*gap,fr=tr.filter(([t])=>t>a+.35&&t<a+Math.min(gap,1.5));score[w][j].push(fr.filter(q=>nn(q[1])===k).length/fr.length)})}}
+console.log(`${sr} Hz, ${gap} s apart${jit?', uneven timing':''}: strings wrong for over a quarter of the time, of 24 runs`);for(const w of ['live','fix'])console.log('  '+w.padEnd(5)+K.map((k,j)=>`${k} ${score[w][j].filter(v=>v<.75).length}`).join('  '))
