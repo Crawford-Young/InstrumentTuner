@@ -9,7 +9,7 @@ const locks = (page: Page) =>
 
 const trace = (source: string): string =>
   `const RUN = Math.random().toString(36).slice(2, 6)
-   const say = (what) => fetch('/say/' + RUN + '/' + encodeURIComponent(what)).catch(() => {})
+   const say = (what) => fetch('/say/' + RUN + '/' + encodeURIComponent(what)).then((r) => r.text()).catch(() => {})
    say('script runs')
   ` +
   source

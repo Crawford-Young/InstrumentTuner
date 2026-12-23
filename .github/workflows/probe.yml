@@ -16,4 +16,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install webkit --with-deps
-      - run: pnpm exec playwright test --config=playwright.offline.config.ts probe --project=webkit --workers=2 --trace off --reporter=list
+      - run: pnpm exec playwright test --config=playwright.offline.config.ts probe.spec --project=webkit --workers=2 --trace off --reporter=list
