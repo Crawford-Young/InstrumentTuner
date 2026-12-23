@@ -76,14 +76,19 @@ test('a denied microphone explains itself above the fold without moving Start', 
   await page.setViewportSize({ width, height: visible })
   await page.goto('/')
 
-  for (const tab of ['Tuner', 'Notes']) {
+  for (const [tab, readout] of [
+    ['Tuner', page.getByText('—¢')],
+    ['Notes', page.getByText('Awaiting signal')],
+  ] as const) {
     await page.reload()
     await page.getByRole('tab', { name: tab }).click()
     const before = await boxOf(page, 'Start microphone')
+    await expect(readout, tab).toBeVisible()
     await page.getByRole('button', { name: 'Start microphone' }).click()
 
     const alert = page.getByRole('alert').filter({ hasText: 'Microphone access denied.' })
     await expect(alert).toBeVisible()
+    await expect(readout, tab).toBeHidden()
     expect(await boxOf(page, 'Start microphone'), tab).toEqual(before)
     const box = (await alert.boundingBox())!
     expect(box.y + box.height, tab).toBeLessThanOrEqual(visible)
@@ -105,6 +110,47 @@ for (const { width, height, visible } of PHONES) {
     }
   })
 }
+
+// Each layout has a Start button of its own, and only one is on screen at a time.
+test('Start keeps keyboard focus when turning the screen changes the layout', async ({ page }) => {
+  await page.goto('/')
+  for (const [tab, name] of [
+    ['Tuner', 'Start microphone'],
+    ['Metronome', 'Start metronome'],
+  ]) {
+    for (const [from, to] of [
+      [
+        { width: 600, height: 960 },
+        { width: 960, height: 600 },
+      ],
+      [
+        { width: 1280, height: 800 },
+        { width: 640, height: 400 },
+      ],
+    ]) {
+      await page.setViewportSize(from)
+      await page.getByRole('tab', { name: tab }).click()
+      const start = page.getByRole('button', { name })
+      await start.focus()
+      await page.setViewportSize(to)
+      await expect(start, `${tab} at ${to.width}px`).toBeFocused()
+      await page.setViewportSize(from)
+      await expect(start, `${tab} back at ${from.width}px`).toBeFocused()
+    }
+  }
+})
+
+test('large text keeps the metronome controls inside the card', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto('/')
+  await page.addStyleTag({ content: 'html { font-size: 24px }' })
+  await page.getByRole('tab', { name: 'Metronome' }).click()
+  const start = page.getByRole('button', { name: 'Start metronome' })
+  const card = page.getByRole('tabpanel').locator('> div > div')
+  const cardBox = (await card.boundingBox())!
+  const startBox = (await start.boundingBox())!
+  expect(startBox.x + startBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+})
 
 // The alert goes away while a retry is under way, and Retry with it.
 for (const { layout, width, height } of [

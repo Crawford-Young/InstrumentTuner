@@ -81,6 +81,28 @@ describe('TunerGauge utility functions', () => {
     expect(result).toBeCloseTo(Math.PI / 2)
   })
 
+  // Decided from the whole cents the pill shows, so 5.4 is still in tune and 5.6 is not.
+  it.each([
+    [5.4, 5, true],
+    [-5.4, -5, true],
+    [5.6, 6, false],
+    [-0.4, 0, true],
+  ])('at %f cents says %i and colours the needle to match', (cents, spoken, inTune) => {
+    render(<TunerGauge cents={cents} />)
+    const gauge = screen.getByRole('img', { name: `Tuner gauge: ${spoken} cents` })
+    expect(gauge.querySelector('line')!.getAttribute('class')!.includes('accent')).toBe(inTune)
+  })
+
+  // A needle pointing straight up has a box 0 wide. A glow sized from that box is 0 wide
+  // too, and the browser then draws no needle at all.
+  it('sizes the glow from the gauge, so a dead-centre needle is still drawn', () => {
+    const { container } = render(<TunerGauge cents={0} />)
+    const needle = container.querySelector('line')!
+    expect(needle.getAttribute('x1')).toBe(String(Number(needle.getAttribute('x2'))))
+    expect(needle).toHaveAttribute('filter', 'url(#glow)')
+    expect(container.querySelector('#glow')).toHaveAttribute('filterUnits', 'userSpaceOnUse')
+  })
+
   it('polarToCartesian converts 0 degrees on unit circle', () => {
     const result = polarToCartesian(0, 0, 1, 0)
     expect(result.x).toBeCloseTo(1, 5)

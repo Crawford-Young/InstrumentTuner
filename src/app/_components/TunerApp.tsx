@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
 import { useMetronome } from '@/hooks/useMetronome'
 import { useDuelMatch } from '@/hooks/useDuelMatch'
-import { TunerGauge } from '@/components/TunerGauge'
+import { TunerGauge, roundCents } from '@/components/TunerGauge'
 import { StringSelector } from '@/components/StringSelector'
 import { MetronomeBeat } from '@/components/MetronomeBeat'
 import { DuelPanel } from '@/components/duel/DuelPanel'
@@ -14,6 +14,7 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 import { MicErrorAlert } from '@/components/MicErrorAlert'
 import {
   INSTRUMENTS,
+  INSTRUMENT_GROUPS,
   detectClosestString,
   type Instrument,
   type StringTuning,
@@ -27,7 +28,9 @@ import {
   TabsContent,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
   TooltipProvider,
@@ -37,9 +40,12 @@ type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
 
 const MAX_NEEDLE_CENTS = 50
 const TUNED_CENTS = 5
-// A string already in tune is spoken as tuned until it drifts this far, so a pitch hovering
-// on the 5 cent edge still settles on one result.
+// Speech holds on to "Tuned" until the string drifts this far, so a pitch hovering on the
+// 5 cent edge still settles on one result.
 const TUNED_RELEASE_CENTS = 8
+// Until "Tuned" has been spoken, that hold lasts only this long past the last in-tune reading:
+// a string that passes through and rests just outside is not in tune.
+const UNSPOKEN_HOLD_MS = 300
 const BEATS_OPTIONS = [2, 3, 4] as const
 // How long a result must hold before it is spoken: past a plucked string's sharp attack.
 const SETTLE_MS = 800
@@ -50,6 +56,7 @@ const SETTLE_MS = 800
 const PHONE_ONLY = 'hidden [@media(max-width:639px),(max-height:479px)]:inline-flex'
 const NOT_PHONE = '[@media(max-width:639px),(max-height:479px)]:hidden'
 
+// Both take whole cents, so the word and the number always agree.
 function getTuneStatus(cents: number | null): string | null {
   if (cents === null) return null
   if (Math.abs(cents) <= TUNED_CENTS) return 'Tuned'
@@ -58,9 +65,8 @@ function getTuneStatus(cents: number | null): string | null {
 
 function formatCentsPill(cents: number | null): string | null {
   if (cents === null) return null
-  const rounded = Math.round(cents) || 0
-  if (rounded === 0) return '0¢ · Tuned'
-  return rounded > 0 ? `+${rounded}¢` : `${rounded}¢`
+  if (cents === 0) return '0¢ · Tuned'
+  return cents > 0 ? `+${cents}¢` : `${cents}¢`
 }
 
 // Screen readers say "number" for "#".
@@ -70,18 +76,22 @@ function spokenNote(note: string): string {
 
 interface SettledStatusProps {
   readonly message: string
+  readonly onSettled: (message: string) => void
 }
 
 // Speaks a result once it has held steady. Readings arrive about 30 times a second, so the
 // text only changes when the message does. Silence settles too: it empties the region, so a
 // replayed string is spoken again.
-function SettledStatus({ message }: SettledStatusProps) {
+function SettledStatus({ message, onSettled }: SettledStatusProps) {
   const [settled, setSettled] = useState('')
 
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(message), SETTLE_MS)
+    const timer = setTimeout(() => {
+      setSettled(message)
+      onSettled(message)
+    }, SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [message])
+  }, [message, onSettled])
 
   return (
     <p role="status" className="sr-only">
@@ -144,26 +154,39 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   const [lockedStringIndex, setLockedStringIndex] = useState<number | null>(null)
 
   const { timeDomainData, sampleRate, isRunning, error, start, stop } = useAudioAnalyzer()
-  const { detectedFreq, closestNote, centsDeviation } = usePitchDetector(timeDomainData, sampleRate)
+  const { detectedFreq, closestNote, closestPitch, centsDeviation } = usePitchDetector(
+    timeDomainData,
+    sampleRate,
+  )
   const metronome = useMetronome()
   const duelMatch = useDuelMatch()
   const mainRef = useRef<HTMLElement>(null)
-  const [heldString, setHeldString] = useState<StringTuning | null>(null)
+  const [heldNote, setHeldNote] = useState<string | null>(null)
+  const [spokenResult, setSpokenResult] = useState('')
 
+  const isChromatic = selectedInstrument.strings.length === 0
   const autoDetectedString =
-    detectedFreq !== null ? detectClosestString(detectedFreq, selectedInstrument) : null
+    detectedFreq !== null && !isChromatic
+      ? detectClosestString(detectedFreq, selectedInstrument)
+      : null
   const autoDetectedIndex =
     autoDetectedString !== null ? selectedInstrument.strings.indexOf(autoDetectedString) : null
+  const nearestNote: StringTuning | null =
+    closestNote !== null && closestPitch !== null
+      ? { name: closestNote, frequency: closestPitch }
+      : null
 
-  const activeString =
-    lockedStringIndex !== null ? selectedInstrument.strings[lockedStringIndex] : autoDetectedString
+  const lockedString =
+    lockedStringIndex !== null ? selectedInstrument.strings[lockedStringIndex] : null
+  const activeString = isChromatic ? nearestNote : (lockedString ?? autoDetectedString)
 
   const rawCents = activeString !== null ? centsDeviation(activeString.frequency) : null
   const clampedCents =
     rawCents !== null ? Math.max(-MAX_NEEDLE_CENTS, Math.min(MAX_NEEDLE_CENTS, rawCents)) : null
 
-  const tuneStatus = getTuneStatus(rawCents)
-  const centsPill = formatCentsPill(rawCents)
+  const wholeCents = roundCents(rawCents)
+  const tuneStatus = getTuneStatus(wholeCents)
+  const centsPill = formatCentsPill(wholeCents)
 
   const handleInstrumentChange = (id: string) => {
     const instrument = INSTRUMENTS.find((i) => i.id === id) ?? INSTRUMENTS[0]
@@ -172,14 +195,25 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   }
 
   // Only the spoken result holds on to "Tuned"; the screen follows every reading.
-  const spokenLimit = activeString === heldString ? TUNED_RELEASE_CENTS : TUNED_CENTS
-  const inTuneString = rawCents !== null && Math.abs(rawCents) <= spokenLimit ? activeString : null
-  if (inTuneString !== heldString) setHeldString(inTuneString)
+  const activeNote = activeString?.name ?? null
+  const isInTune = tuneStatus === 'Tuned'
+  const isNear = wholeCents !== null && Math.abs(wholeCents) <= TUNED_RELEASE_CENTS
+  const isHeld = isInTune || (isNear && activeNote === heldNote)
+  const nextHeldNote = isHeld ? activeNote : null
+  if (nextHeldNote !== heldNote) setHeldNote(nextHeldNote)
+  if (!isHeld && spokenResult !== '') setSpokenResult('')
 
   const tuningResult =
-    activeString !== null && tuneStatus !== null
-      ? `${spokenNote(activeString.name)}: ${inTuneString !== null ? 'Tuned' : tuneStatus}`
+    activeNote !== null && tuneStatus !== null
+      ? `${spokenNote(activeNote)}: ${isHeld ? 'Tuned' : tuneStatus}`
       : ''
+  const isHoldUnspoken = isHeld && !isInTune && spokenResult !== tuningResult
+  useEffect(() => {
+    if (!isHoldUnspoken) return
+    const timer = setTimeout(() => setHeldNote(null), UNSPOKEN_HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [isHoldUnspoken])
+
   const spokenResults: Partial<Record<Mode, string>> = {
     tuner: tuningResult,
     'note-detector': spokenNote(closestNote ?? ''),
@@ -193,6 +227,32 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   const moveFocus = (selector: string) => {
     mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => el.focus())
   }
+
+  // The two layouts have a Start button each. When the window changes from one to the other,
+  // focus moves to the button that is now on screen. The browser may have dropped it from the
+  // hidden one before the resize event, so the last focused element is remembered.
+  useEffect(() => {
+    let lastFocused: Element | null = null
+    const isHidden = (element: Element) => element.getClientRects().length === 0
+    const onFocusIn = (event: FocusEvent) => {
+      lastFocused = event.target as Element
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      if (!isHidden(event.target as Element)) lastFocused = null
+    }
+    const onResize = () => {
+      if (!lastFocused?.isConnected || !isHidden(lastFocused)) return
+      moveFocus(`[aria-label="${lastFocused.getAttribute('aria-label')}"]`)
+    }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
 
   const stopFromHeader = (stopSound: () => void) => {
     stopSound()
@@ -334,16 +394,24 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   </p>
                 </div>
 
-                <div className="flex w-full items-center justify-center gap-3">
+                <div className="flex w-full flex-wrap items-center justify-center gap-3">
                   <Select value={selectedInstrument.id} onValueChange={handleInstrumentChange}>
-                    <SelectTrigger className="min-h-11 w-40" aria-label="Instrument">
+                    <SelectTrigger className="min-h-11 w-36" aria-label="Instrument">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent>
-                      {INSTRUMENTS.map((instrument) => (
-                        <SelectItem key={instrument.id} value={instrument.id}>
-                          {instrument.name}
-                        </SelectItem>
+                    {/* Longer than a short screen: it scrolls inside the space there is. */}
+                    <SelectContent className="max-h-(--radix-select-content-available-height)">
+                      {INSTRUMENT_GROUPS.map((group, i) => (
+                        <Fragment key={group.name}>
+                          {i > 0 && <SelectSeparator />}
+                          <SelectGroup aria-labelledby={undefined} aria-label={group.name}>
+                            {group.instruments.map((instrument) => (
+                              <SelectItem key={instrument.id} value={instrument.id}>
+                                {instrument.name}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </Fragment>
                       ))}
                     </SelectContent>
                   </Select>
@@ -385,12 +453,22 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   )}
                 </div>
 
-                <StringSelector
-                  strings={selectedInstrument.strings}
-                  autoDetectedIndex={autoDetectedIndex}
-                  lockedIndex={lockedStringIndex}
-                  onSelect={setLockedStringIndex}
-                />
+                {isChromatic ? (
+                  <p
+                    className={`flex h-11 items-center text-5xl font-bold leading-none tracking-tight ${
+                      nearestNote ? 'text-foreground' : 'text-muted-foreground'
+                    }`}
+                  >
+                    {nearestNote?.name ?? '—'}
+                  </p>
+                ) : (
+                  <StringSelector
+                    strings={selectedInstrument.strings}
+                    autoDetectedIndex={autoDetectedIndex}
+                    lockedIndex={lockedStringIndex}
+                    onSelect={setLockedStringIndex}
+                  />
+                )}
 
                 <div className="flex flex-col items-center gap-0.5">
                   <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -471,7 +549,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                 </div>
 
                 {/* BPM display */}
-                <div className="flex items-center justify-center gap-3">
+                <div className="flex flex-wrap items-center justify-center gap-3">
                   <div className="flex w-36 flex-col items-center gap-6 [@media(max-width:639px),(max-height:479px)]:gap-1">
                     <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
                       {metronome.bpm}
@@ -547,7 +625,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
             </div>
           </TabsContent>
         </Tabs>
-        <SettledStatus message={spokenResults[mode] ?? ''} />
+        <SettledStatus message={spokenResults[mode] ?? ''} onSettled={setSpokenResult} />
         {children}
         <footer className="border-t border-border px-6 py-6 text-center">
           <div className="flex items-center justify-center gap-4">

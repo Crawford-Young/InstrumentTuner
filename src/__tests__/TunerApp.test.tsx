@@ -8,6 +8,7 @@ let mockAnalyzer: AudioAnalyzerState
 let mockMetronome: MetronomeState
 let mockDetectedFreq: number | null = null
 let mockClosestNote: string | null = null
+let mockClosestPitch: number | null = null
 let mockCentsValue: number | null = null
 
 vi.mock('@/hooks/useAudioAnalyzer', () => ({
@@ -22,6 +23,7 @@ vi.mock('@/hooks/usePitchDetector', () => ({
   usePitchDetector: () => ({
     detectedFreq: mockDetectedFreq,
     closestNote: mockClosestNote,
+    closestPitch: mockClosestPitch,
     centsDeviation: () => mockCentsValue,
   }),
 }))
@@ -51,8 +53,16 @@ describe('TunerApp', () => {
     }
     mockDetectedFreq = null
     mockClosestNote = null
+    mockClosestPitch = null
     mockCentsValue = null
   })
+
+  // jsdom has no scrollIntoView, which the open list calls.
+  function pickInstrument(name: string): void {
+    Element.prototype.scrollIntoView = vi.fn()
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Instrument' }), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('option', { name }), { key: 'Enter' })
+  }
 
   it('renders header navigation with wordmark, compact tabs, Guides link, and ThemeToggle', () => {
     render(<TunerApp />)
@@ -86,6 +96,62 @@ describe('TunerApp', () => {
     mockCentsValue = -4.2
     rerender(<TunerApp />)
     expect(screen.getByText('-4¢')).toBeInTheDocument()
+  })
+
+  // The gauge, the word and the number must never contradict each other.
+  it.each([
+    [5.3, '+5¢', 'Tuned'],
+    [-5.3, '-5¢', 'Tuned'],
+    [5.6, '+6¢', 'Tune down'],
+    [-5.6, '-6¢', 'Tune up'],
+  ])('at %f cents shows %s and "%s"', (cents, pill, status) => {
+    mockDetectedFreq = 110
+    mockCentsValue = cents
+    render(<TunerApp />)
+    expect(screen.getByText(pill)).toBeInTheDocument()
+    expect(screen.getByText(status)).toBeInTheDocument()
+    const needle = screen.getByRole('img', { name: /^Tuner gauge/ }).querySelector('line')!
+    expect(needle.getAttribute('class')!.includes('accent')).toBe(status === 'Tuned')
+  })
+
+  describe('picking a tuning', () => {
+    it('targets the strings of an alternate tuning', () => {
+      mockDetectedFreq = 73.6
+      mockCentsValue = 4
+      render(<TunerApp />)
+      expect(screen.getByText('Target E2 · 82.4 Hz')).toBeInTheDocument()
+
+      pickInstrument('Drop D')
+      expect(screen.getByRole('combobox')).toHaveTextContent('Drop D')
+      expect(screen.getByText('Target D2 · 73.4 Hz')).toBeInTheDocument()
+    })
+
+    it('clears a locked string', () => {
+      render(<TunerApp />)
+      fireEvent.click(screen.getByRole('button', { name: 'E2' }))
+      expect(screen.getByText('Target E2 · 82.4 Hz')).toBeInTheDocument()
+
+      pickInstrument('DADGAD')
+      expect(screen.getByText('Target —')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { pressed: true })).not.toBeInTheDocument()
+    })
+
+    it('targets the nearest note in Chromatic, with no strings to pick', () => {
+      const { rerender } = render(<TunerApp />)
+      pickInstrument('Chromatic')
+      expect(screen.queryByRole('group', { name: 'String selector' })).not.toBeInTheDocument()
+      expect(screen.getByText('Target —')).toBeInTheDocument()
+
+      mockDetectedFreq = 208.9
+      mockClosestNote = 'G#3'
+      mockClosestPitch = 207.652
+      mockCentsValue = 10.4
+      rerender(<TunerApp />)
+      expect(screen.getByText('G#3')).toBeInTheDocument()
+      expect(screen.getByText('Target G#3 · 207.7 Hz')).toBeInTheDocument()
+      expect(screen.getByText('+10¢')).toBeInTheDocument()
+      expect(screen.getByText('Tune down')).toBeInTheDocument()
+    })
   })
 
   it('renders shared MicErrorAlert across Tuner and Note Detector tabs', async () => {
@@ -194,6 +260,72 @@ describe('TunerApp', () => {
       expect(play(rerender, () => side * 12, STEADY_MS)).toEqual([`A2: ${awayFromTune}`])
       // Coming back from out of tune, the usual 5 cents applies again.
       expect(play(rerender, () => side * 6, STEADY_MS)).toEqual([])
+    })
+
+    it('speaks a string that overshoots and rests just outside in tune', () => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, () => -20, STEADY_MS)).toEqual(['A2: Tune up'])
+      play(rerender, () => 0, 3 * FRAME_MS)
+      expect(play(rerender, () => 7, 2 * STEADY_MS)).toEqual(['A2: Tune down'])
+    })
+
+    it('stops holding on to "Tuned" once the string has drifted away', () => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, () => 0, STEADY_MS)).toEqual(['A2: Tuned'])
+      // Up, back through in tune, and to rest just outside it.
+      play(rerender, (f) => [20, 20, 3][f], 3 * FRAME_MS)
+      expect(play(rerender, () => 7, 2 * STEADY_MS)).toEqual(['A2: Tune down'])
+    })
+
+    it.each([
+      [5, 'A2: Tuned'],
+      [6, 'A2: Tune down'],
+      [-5, 'A2: Tuned'],
+      [-6, 'A2: Tune up'],
+    ])('first speaks %i cents as "%s"', (cents, message) => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, () => cents, STEADY_MS)).toEqual([message])
+    })
+
+    it.each([1, -1])('keeps a tuned string tuned up to 8 cents, not 9 (side %i)', (side) => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, () => 0, STEADY_MS)).toEqual(['A2: Tuned'])
+      expect(play(rerender, () => side * 8, STEADY_MS)).toEqual([])
+      expect(play(rerender, () => side * 9, STEADY_MS)).toEqual([
+        side > 0 ? 'A2: Tune down' : 'A2: Tune up',
+      ])
+    })
+
+    it('does not carry the wider limit over to another string', () => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, () => 0, STEADY_MS)).toEqual(['A2: Tuned'])
+      mockDetectedFreq = 147.4
+      expect(play(rerender, () => 7, STEADY_MS)).toEqual(['D3: Tune down'])
+    })
+
+    it('speaks after 800 ms, not before', () => {
+      mockDetectedFreq = 110
+      mockCentsValue = 0
+      render(<TunerApp />)
+      act(() => vi.advanceTimersByTime(799))
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.getByRole('status')).toHaveTextContent('A2: Tuned')
+    })
+
+    it('speaks the nearest note in Chromatic, and holds it the same way', () => {
+      const { rerender } = render(<TunerApp />)
+      pickInstrument('Chromatic')
+      mockDetectedFreq = 277.2
+      mockClosestNote = 'C#4'
+      mockClosestPitch = 277.183
+      expect(play(rerender, () => 0, STEADY_MS)).toEqual(['C sharp 4: Tuned'])
+      expect(play(rerender, () => 7, STEADY_MS)).toEqual([])
     })
 
     it('speaks the same result again after the string is replayed', () => {
