@@ -1,20 +1,8 @@
 'use client'
 
-import { Geist, Geist_Mono } from 'next/font/google'
+import { geistMono, geistSans } from '@/app/fonts'
 import '@/app/globals.css'
 import { RouteErrorFallback } from '@/lib/ui'
-
-const geistSans = Geist({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-})
-
-const geistMono = Geist_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
-  display: 'swap',
-})
 
 export default function GlobalError({
   error,
