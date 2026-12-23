@@ -19,35 +19,63 @@ const trace = (source: string): string =>
     .replace('await storeFiles(cache, files)\n', "await storeFiles(cache, files); say('page files stored')\n")
     .replace('const inCss =', "say('sheet read ' + css.length); const inCss =")
 
-for (const [name, edit] of [
-  ['as it is', (s: string) => s],
-  ['no lock', (s: string) => s.replace('navigator.locks.request(CACHE, async () => {', '(async () => {').replace(/\n  \}\)\n\}\n\n\/\/ The files of this site/, '\n  })()\n}\n\n// The files of this site')],
-  ['waits for every file', (s: string) => s.replace(/return Promise\.all\(\n    urls\.map/, "return Promise.allSettled(\n    urls.map").replace(/await cache\.put\(url, file\)\n    \}\),\n  \)/, "await cache.put(url, file)\n    }),\n  ).then((all) => { const bad = all.find((one) => one.status === 'rejected'); if (bad) throw bad.reason })")],
-] as const)
-  for (const run of [1, 2])
-    test(`${name} #${run}`, async ({ page, site }) => {
-      test.setTimeout(60_000)
-      const log: string[] = []
-      const t0 = Date.now()
-      let read = 0
-      const note = (s: string) => {
-        for (const path of site.asked.slice(read)) if (path.startsWith('/say/')) log.push('      ' + decodeURIComponent(path.slice(5)))
-        read = site.asked.length
-        log.push(`${Date.now() - t0}ms ${s}`)
-      }
-      await site.deploy('/sw.js', (s) => trace(edit(s)))
-      await page.goto(`${site.url}/privacy`)
-      const css = (await page.locator('link[rel=stylesheet]').first().getAttribute('href'))!
-      const sheet = await (await fetch(site.url + css)).text()
-      const fonts = [...sheet.matchAll(/url\("?([^")]+\.woff2)/g)].map((m) => new URL(m[1], site.url + css).pathname)
-      const font = fonts.find((f) => !f.includes('.p.'))!
-      site.answer(font, (r) => r.writeHead(404).end())
-      for (const n of [1, 2, 3]) {
-        if (n === 2) site.stopAnswering(font)
+const INSTALL = 'if (ENABLED) event.waitUntil(storeHome())'
+const variants: [string, (s: string) => string][] = [
+  ['as it is', (s) => s],
+  ['deleted on failure', (s) => s.replace(INSTALL, `if (ENABLED) event.waitUntil(storeHome().catch(async (e) => { if (!self.registration.active) say('deleted ' + await caches.delete(CACHE)); throw e }))`)],
+  ['deleted at the start', (s) => s.replace(INSTALL, `if (ENABLED) event.waitUntil((async () => { if (!self.registration.active) say('deleted ' + await caches.delete(CACHE)); await storeHome() })())`)],
+]
+for (const scenario of ['404', 'left halfway'])
+  for (const [name, edit] of variants)
+    for (const run of [1, 2])
+      test(`${scenario}: ${name} #${run}`, async ({ page, site }) => {
+        test.setTimeout(90_000)
+        const log: string[] = []
+        const t0 = Date.now()
+        let read = 0
+        const note = (s: string) => {
+          for (const path of site.asked.slice(read)) if (path.startsWith('/say/')) log.push('      ' + decodeURIComponent(path.slice(5)))
+          read = site.asked.length
+          log.push(`${Date.now() - t0}ms ${s}`)
+        }
+        const state = () =>
+          page.evaluate(async () => {
+            const names = await caches.keys()
+            const sizes = await Promise.all(names.map(async (n) => (await (await caches.open(n)).keys()).length))
+            const r = await navigator.serviceWorker.getRegistrations()
+            return `caches ${JSON.stringify(names)} ${sizes} home ${!!(await caches.match('/'))} active ${r[0]?.active?.state}`
+          })
+        await site.deploy('/sw.js', (s) => {
+          const edited = edit(s)
+          if (name !== 'as it is' && edited === s) throw new Error('not edited')
+          return trace(edited).replace("say('script runs')", "say('script runs'); self.addEventListener('activate', () => say('activate'))").replace('storeHome().', 'storeHome().')
+        })
+        await page.goto(`${site.url}/privacy`)
+        const css = (await page.locator('link[rel=stylesheet]').first().getAttribute('href'))!
+        const sheet = await (await fetch(site.url + css)).text()
+        const fonts = [...sheet.matchAll(/url\("?([^")]+\.woff2)/g)].map((m) => new URL(m[1], site.url + css).pathname)
+        const font = fonts.find((f) => !f.includes('.p.'))!
+        const open: { destroy: () => void }[] = []
+        site.answer(font, (r) => {
+          if (scenario === '404') r.writeHead(404).end()
+          else open.push(r)
+        })
         await page.goto(site.url)
-        note(`visit ${n} loaded`)
-        await page.waitForTimeout(4000)
-        note(`visit ${n} +4s: ${await locks(page)} fonts asked ${site.asked.filter((p) => p.startsWith(font)).length}`)
-      }
-      console.log(`PROBE ${test.info().title}\n  @ ` + log.join('\n  @ '))
-    })
+        await page.waitForTimeout(3000)
+        note('visit 1 +3s ' + (await state()))
+        await page.goto('about:blank')
+        await page.waitForTimeout(5000)
+        note('away 5s')
+        site.stopAnswering(font)
+        open.forEach((r) => r.destroy())
+        for (const n of [2, 3]) {
+          await page.goto(site.url)
+          await page.waitForTimeout(3000)
+          note(`visit ${n} +3s ` + (await state()))
+        }
+        await page.goto('about:blank')
+        site.disconnect()
+        const ok = await page.goto(site.url).then(() => true, () => false)
+        note('OFFLINE ' + ok)
+        console.log(`PROBE ${test.info().title}\n  @ ` + log.join('\n  @ '))
+      })
