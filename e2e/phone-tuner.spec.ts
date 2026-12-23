@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 import { axeSource } from './support/axe-source.mjs'
 import { writeSineWav } from './support/sine-wav'
+import { stretchFont } from './support/wide-font'
 
 interface AxeWindow {
   readonly axe: {
@@ -184,12 +185,15 @@ test('moving focus between the layouts leaves the page where it was scrolled', a
   const intro = page.getByRole('heading', { name: 'Start with a guide' })
   await intro.scrollIntoViewIfNeeded()
   const scrollY = await page.evaluate(() => window.scrollY)
-  expect(scrollY).toBeGreaterThan(0)
+  // More than the allowance below, so a jump to the top can't pass.
+  expect(scrollY).toBeGreaterThan(100)
 
   await page.setViewportSize({ width: 620, height: 800 })
   await expect(stop).toBeFocused()
   await nextFrames(page)
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY)
+  // The tool above the intro is 8px shorter in the phone layout, and the browser may take that off
+  // the scroll position. A jump to the button is hundreds of px.
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrollY)).toBeLessThanOrEqual(8)
   await expect(intro).toBeInViewport()
 })
 
@@ -261,6 +265,7 @@ interface HeaderLayout {
   readonly height: number
   readonly stops: readonly Box[]
   readonly rightEdge: number
+  readonly tabRows: number
 }
 
 // One round trip per width: pitch detection keeps the page busy while the microphone runs.
@@ -272,44 +277,58 @@ async function headerAt(page: Page, width: number): Promise<HeaderLayout> {
       return { x, y, width, height }
     }
     const buttons = [...header.querySelectorAll('button:not([role="tab"])')]
+    const tabs = [...header.querySelectorAll('[role="tab"]')]
     return {
       height: header.getBoundingClientRect().height,
       stops: buttons.filter((b) => b.ariaLabel?.endsWith('— stop')).map(boxOfEl),
       rightEdge: Math.max(...buttons.map((b) => b.getBoundingClientRect().right)),
+      tabRows: new Set(tabs.map((tab) => tab.getBoundingClientRect().top)).size,
     }
   })
 }
 
-test('the header fits both stop buttons beside its other links', async ({ page }) => {
-  await page.goto('/')
-  const idleHeights = new Map<number, number>()
-  for (const width of WIDTHS) idleHeights.set(width, (await headerAt(page, width)).height)
+// Wider than DejaVu Sans, the widest system font measured, which sets this name at 105px.
+const WIDE_FONT_PX = 115
 
-  await page.getByRole('tab', { name: 'Metronome' }).click()
-  await page.getByRole('button', { name: 'Start metronome' }).click()
-  await page.getByRole('tab', { name: 'Tuner' }).click()
-  await micButton(page).click()
-  const metronomeStop = page.getByRole('button', { name: 'Metronome at 120 BPM — stop' })
-  const micStop = page.getByRole('button', { name: 'Live microphone — stop' })
-  await expect(metronomeStop).toBeVisible()
-  await expect(micStop).toBeVisible()
+for (const { font, isWide } of [
+  { font: "the page's own font", isWide: false },
+  { font: 'a wide system font', isWide: true },
+]) {
+  test(`the header fits both stop buttons beside its other links in ${font}`, async ({ page }) => {
+    // The tabs animate their widths, so a height measured mid-way would not be the final one.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    if (isWide) await stretchFont(page, WIDE_FONT_PX)
+    const idleHeights = new Map<number, number>()
+    for (const width of WIDTHS) idleHeights.set(width, (await headerAt(page, width)).height)
 
-  for (const width of WIDTHS) {
-    const { height, stops, rightEdge } = await headerAt(page, width)
-    expect(stops, `at ${width}px`).toHaveLength(2)
-    for (const stop of stops) {
-      expect(stop.width, `target width at ${width}px`).toBeGreaterThanOrEqual(MIN_TARGET)
-      expect(stop.height, `target height at ${width}px`).toBeGreaterThanOrEqual(MIN_TARGET)
+    await page.getByRole('tab', { name: 'Metronome' }).click()
+    await page.getByRole('button', { name: 'Start metronome' }).click()
+    await page.getByRole('tab', { name: 'Tuner' }).click()
+    await micButton(page).click()
+    const metronomeStop = page.getByRole('button', { name: 'Metronome at 120 BPM — stop' })
+    const micStop = page.getByRole('button', { name: 'Live microphone — stop' })
+    await expect(metronomeStop).toBeVisible()
+    await expect(micStop).toBeVisible()
+
+    for (const width of WIDTHS) {
+      const { height, stops, rightEdge, tabRows } = await headerAt(page, width)
+      expect(stops, `at ${width}px`).toHaveLength(2)
+      for (const stop of stops) {
+        expect(stop.width, `target width at ${width}px`).toBeGreaterThanOrEqual(MIN_TARGET)
+        expect(stop.height, `target height at ${width}px`).toBeGreaterThanOrEqual(MIN_TARGET)
+      }
+      expect(tabRows, `rows of tabs at ${width}px`).toBe(1)
+      // Running sounds must not wrap the header onto another line or push it off the side.
+      expect(height, `header height at ${width}px`).toBe(idleHeights.get(width))
+      expect(rightEdge, `right edge at ${width}px`).toBeLessThanOrEqual(width)
     }
-    // Running sounds must not wrap the header onto another line or push it off the side.
-    expect(height, `header height at ${width}px`).toBe(idleHeights.get(width))
-    expect(rightEdge, `right edge at ${width}px`).toBeLessThanOrEqual(width)
-  }
 
-  await metronomeStop.click()
-  await expect(metronomeStop).toHaveCount(0)
-  await expect(micStop).toBeVisible()
-})
+    await metronomeStop.click()
+    await expect(metronomeStop).toHaveCount(0)
+    await expect(micStop).toBeVisible()
+  })
+}
 
 test('a played string is spoken once it settles, on both reading tabs', async ({ page }) => {
   await page.goto('/')

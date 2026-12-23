@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 
 import { axeSource } from './support/axe-source.mjs'
 import { writeSineWav } from './support/sine-wav'
+import { stretchFont } from './support/wide-font'
 
 interface AxeWindow {
   readonly axe: {
@@ -84,33 +85,19 @@ const isClipped = (trigger: Locator): Promise<boolean> =>
     ),
   )
 
-// A slow first visit keeps the system font, which can be wider than Geist: DejaVu Sans sets the
-// longest name 105px wide, Geist 97px. Letter spacing stretches the page's font to that width, so
-// the test needs no font installed.
-const LONGEST_NAME = 'Half step down'
+// As wide as DejaVu Sans sets the longest name.
 const WIDE_FONT_PX = 105
-async function stretchFont(page: Page): Promise<void> {
-  await picker(page).evaluate(
-    (trigger, { name, width }) => {
-      const probe = trigger.appendChild(document.createElement('span'))
-      probe.style.cssText = 'position: absolute; white-space: nowrap'
-      probe.textContent = name
-      const spare = width - probe.getBoundingClientRect().width
-      probe.remove()
-      document.documentElement.style.letterSpacing = `${spare / name.length}px`
-    },
-    { name: LONGEST_NAME, width: WIDE_FONT_PX },
-  )
-}
 
 for (const { font, isWide } of [
   { font: "the page's own font", isWide: false },
   { font: 'a wide system font', isWide: true },
 ]) {
   test(`every picker name shows whole beside Start at 320px in ${font}`, async ({ page }) => {
+    // The tabs animate their widths, so a box measured mid-way would not be the final one.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 320, height: 454 })
     await page.goto('/')
-    if (isWide) await stretchFont(page)
+    if (isWide) await stretchFont(page, WIDE_FONT_PX)
     const start = page.getByRole('button', { name: 'Start microphone' })
     const startBox = (await start.boundingBox())!
     const pickerBox = (await picker(page).boundingBox())!

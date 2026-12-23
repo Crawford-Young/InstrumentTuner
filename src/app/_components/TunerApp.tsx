@@ -283,7 +283,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   )
 
   const triggerCls =
-    'flex-1 min-h-11 rounded-md px-2 text-sm font-medium transition-all motion-reduce:transition-none md:px-4'
+    'flex-1 min-h-11 rounded-md px-1 text-sm font-medium transition-all motion-reduce:transition-none lg:px-4'
 
   return (
     <main ref={mainRef} className="relative flex min-h-screen flex-col bg-background">
@@ -329,7 +329,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
             </TabsList>
 
             <div
-              className={`order-2 flex flex-wrap items-center justify-end gap-1.5 sm:order-3 ${
+              className={`order-2 flex items-center justify-end gap-1.5 sm:order-3 [@media(max-width:17em)]:flex-wrap ${
                 bothRunning ? 'max-[359px]:gap-0.5' : ''
               }`}
             >
