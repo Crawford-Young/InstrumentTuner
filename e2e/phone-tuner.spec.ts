@@ -172,6 +172,9 @@ test('Start does not take focus back once focus has left it', async ({ page }) =
 })
 
 test('moving focus between the layouts leaves the page where it was scrolled', async ({ page }) => {
+  // A font that arrives late is first used at the next layout change. That changes the page's
+  // height and with it how far it can scroll, so this page keeps the system font throughout.
+  await page.route('**/*.woff2', (route) => route.abort())
   await page.setViewportSize({ width: 1000, height: 800 })
   await page.goto('/')
   await waitUntilInteractive(page)
