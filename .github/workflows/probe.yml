@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [webkit, firefox]
-        worker: [new, unlimited]
+        worker: [new, says-why]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -22,6 +22,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install ${{ matrix.browser }} --with-deps
       - uses: ./.github/actions/silent-sound-output
-      - if: matrix.worker == 'unlimited'
-        run: sed -i -E 's/(_LIMIT_MS = )[0-9_]+/\1600000 + 0/; s/, SHORT//' public/sw.js && sed -i -E 's/`\$1\$\{SHORT_LIMIT_MS\}`/"$1" + 600000/' e2e-offline/offline.spec.ts && git diff --stat && grep -n "600000" public/sw.js e2e-offline/offline.spec.ts
-      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} ${{ matrix.worker == 'new' && '--repeat-each=2' || '-g "never gets an answer"' }} --trace off --reporter=list
+      - if: matrix.worker == 'says-why'
+        run: node why.mjs && git diff public/sw.js
+      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} --repeat-each=6 --trace off --reporter=list

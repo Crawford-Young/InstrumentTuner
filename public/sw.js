@@ -11,8 +11,9 @@ const CACHE = 'tuner-offline-1'
 
 // A request without an answer must not keep this worker busy: a busy worker holds up the one that
 // replaces it, the way back included, and in Chromium every later visit to the same page.
-const PAGE_LIMIT_MS = 5_000
-const FILE_LIMIT_MS = 30_000
+const BEGIN_LIMIT_MS = 5_000
+const PAGE_LIMIT_MS = 30_000
+const FILE_LIMIT_MS = 60_000
 const SAVE_LIMIT_MS = 30_000
 
 const HOME = '/'
@@ -43,11 +44,11 @@ if (ENABLED) {
 
 // The page itself does not see requests made before the worker was there, so fetch it anew.
 async function storeHome() {
-  await save(await answerWithin(SAVE_LIMIT_MS, HOME, { cache: 'no-cache' }))
+  await save(await fetchWithin(new Request(HOME, { cache: 'no-cache' }), PAGE_LIMIT_MS))
 }
 
 function answerHome(event) {
-  const live = answerWithin(PAGE_LIMIT_MS, event.request)
+  const live = fetchWithin(event.request, PAGE_LIMIT_MS, BEGIN_LIMIT_MS)
   // Copied before the browser reads it, and stored without the visitor waiting for that.
   const stored = live.then((page) => save(page.clone()))
   event.waitUntil(stored.catch(() => undefined))
@@ -62,18 +63,20 @@ function answerHome(event) {
 
 function answerFile(event) {
   event.respondWith(
-    saved(event.request).then((file) => file ?? answerWithin(FILE_LIMIT_MS, event.request)),
+    saved(event.request).then((file) => file ?? fetchWithin(event.request, FILE_LIMIT_MS)),
   )
 }
 
-// Limits only the wait for the answer to begin: a page that arrives slowly still arrives.
-async function answerWithin(limit, request, options) {
+// Gives up when the answer is not complete, or has not even begun, in time.
+async function fetchWithin(request, limit, beginLimit = limit) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), limit)
+  const giveUp = () => controller.abort()
+  setTimeout(giveUp, limit)
+  const waiting = setTimeout(giveUp, beginLimit)
   try {
-    return await fetch(request, { ...options, signal: controller.signal })
+    return await fetch(request, { signal: controller.signal })
   } finally {
-    clearTimeout(timer)
+    clearTimeout(waiting)
   }
 }
 
@@ -87,9 +90,8 @@ function saved(request) {
 function save(page) {
   requireUsable(page)
   const signal = AbortSignal.timeout(SAVE_LIMIT_MS)
-  const text = textOf(page, signal)
-  const stored = navigator.locks.request(CACHE, { signal }, async () => {
-    const html = await text
+  return navigator.locks.request(CACHE, { signal }, async () => {
+    const html = await page.text()
     const files = named(html, NAMED_IN_PAGE, self.location.href)
     if (files.length === 0) throw new Error('Not stored: some other page')
 
@@ -111,12 +113,6 @@ function save(page) {
       if (!current.has(request.url)) await cache.delete(request)
     }
   })
-  return Promise.all([text, stored])
-}
-
-// Lets go of the page when the time is up, so that the browser can close its connection.
-function textOf(page, signal) {
-  return new Response(page.body.pipeThrough(new TransformStream(), { signal })).text()
 }
 
 // A new response, because the one from the network keeps the address with the visitor's query.
