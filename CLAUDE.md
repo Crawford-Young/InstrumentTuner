@@ -12,8 +12,9 @@
 ## Offline
 
 - **How it works:** `public/sw.js` stores `/`, every `/_next/static/` file the page names and the fonts its CSS names. `src/components/OfflineSupport.tsx` registers it from the home page, in production builds only. Pages are network-first, static files cache-first. A new page is stored only once all its files are, so the stored set always matches; if one fails, the previous set stays.
-- **The switch:** set `ENABLED = false` at the top of `public/sw.js` and deploy. Browsers then remove the worker and its caches on their next visit, even if the page itself is broken. Deleting `sw.js` instead does not work: a browser keeps the worker it has when its script is gone.
+- **The switch:** set `ENABLED = false` at the top of `public/sw.js` and deploy. Browsers then remove the worker and its caches on their next visit, even if the page itself is broken. With the site open in several tabs, Chromium can keep an empty worker that answers nothing. Also take out the sentences about working offline in `HomeIntro.tsx` and the privacy page. The tests switch the worker on themselves, so CI stays green. Deleting `sw.js` instead does not work: a browser keeps the worker it has when its script is gone.
 - **Never cache** ads, analytics (`/_vercel/*`), other origins, guides or RSC requests. The worker must not even answer them.
+- **Every request the worker makes has a time limit.** A worker that waits for ever holds up its replacement (so the switch too) in WebKit, and later visits in Chromium. A page without an answer after 5 seconds is shown from the store.
 - **Raise the number in `CACHE`** when the worker changes what it stores. An ordinary deploy needs no change here.
 - **Anything the home page loads must be named in its HTML or CSS.** A chunk that only a script names (`next/dynamic` with `ssr: false`) would be missing offline.
 - **Tests:** `pnpm e2e:offline` (`e2e-offline/`, own config) builds the site and puts a small proxy before it that can drop every connection or imitate a deploy. CI runs it in Chromium, WebKit and Firefox.
