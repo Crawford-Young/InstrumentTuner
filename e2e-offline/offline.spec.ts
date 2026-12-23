@@ -142,6 +142,14 @@ async function deployNext(
 const deployWorker = (site: Site, from: string, to: string): Promise<void> =>
   site.deploy('/sw.js', (source) => source.replaceAll(from, to))
 
+/** The old worker lets go, so the new one can take over and remove everything. */
+async function expectSwitchWorks(page: Page, site: Site): Promise<void> {
+  await deployWorker(site, 'ENABLED = true', 'ENABLED = false')
+  await page.goto(site.url)
+  await expect.poll(() => cacheNames(page), { timeout: UPDATE_TIMEOUT_MS }).toEqual([])
+  await expect.poll(() => registrations(page)).toBe(0)
+}
+
 /** A font for text the page does not have, so that only the worker ever asks for it. */
 async function unusedFont(page: Page): Promise<string> {
   const fonts = (await filesOfHome(page)).filter((path) => path.includes('.woff2'))
@@ -320,6 +328,8 @@ test.describe('a deploy that cannot be stored whole leaves the stored one as it 
     ['a script is missing', pageScript, 404],
     ['a font is missing', unusedFont, 404],
     ['a font is redirected', unusedFont, 302],
+    ['some page comes instead of a script', pageScript, 200],
+    ['some page comes instead of a font', unusedFont, 200],
     ['a font never arrives', unusedFont, undefined],
   ] as const
 
@@ -331,7 +341,10 @@ test.describe('a deploy that cannot be stored whole leaves the stored one as it 
       await deployNext(page, site)
       site.answer(file, (response) => {
         if (status === undefined) response.destroy()
-        else response.writeHead(status, { location: '/icon-192.png' }).end()
+        else
+          response
+            .writeHead(status, { location: '/icon-192.png', 'content-type': 'text/html' })
+            .end()
       })
 
       await page.goto(site.url)
@@ -453,6 +466,69 @@ test('a new worker that cannot store the page leaves the old one in charge', asy
   await expectWorksOffline(page, site, HEADING)
 })
 
+test('a slow page is waited for when none is stored', async ({ page, site }) => {
+  const beginLimitMs = 500
+  await site.deploy('/sw.js', (source) =>
+    source.replace(/(BEGIN_LIMIT_MS = )[\d_]+/, `$1${beginLimitMs}`),
+  )
+  await firstVisit(page, site)
+  await page.evaluate((name) => caches.delete(name), CACHE)
+  site.answer('/', (response) => {
+    setTimeout(
+      () => response.writeHead(200, { 'content-type': 'text/html' }).end('<h2>Late</h2>'),
+      beginLimitMs * 4,
+    )
+  })
+  await page.goto(site.url)
+  await expect(heading(page)).toHaveText('Late')
+})
+
+// WebKit stops the worker 10 seconds after the page is gone, so these use the real limit.
+test.describe('leaving while the worker is being installed', () => {
+  const GONE_MS = 13_000
+  const stalled = (): void => undefined
+  const timesAsked = (site: Site, file: string): number =>
+    site.asked.filter((path) => withoutQuery(path) === file).length
+
+  test.beforeEach(() => test.slow())
+
+  async function leave(page: Page): Promise<void> {
+    await page.goto('about:blank')
+    await page.waitForTimeout(GONE_MS)
+  }
+
+  test('on the first visit: the next one installs it', async ({ page, site }) => {
+    // The fonts are the same here, and this page starts no worker.
+    await page.goto(`${site.url}/privacy`)
+    const font = await unusedFont(page)
+    site.answer(font, stalled)
+    await page.goto(site.url)
+    await expect.poll(() => timesAsked(site, font)).toBeGreaterThan(0)
+    await leave(page)
+
+    site.stopAnswering(font)
+    await firstVisit(page, site)
+    await expectWorksOffline(page, site, HEADING)
+  })
+
+  test('on an update: the switch still works', async ({ page, site }) => {
+    await firstVisit(page, site)
+    const font = await unusedFont(page)
+    const before = timesAsked(site, font)
+    site.answer(font, stalled)
+    await deployWorker(site, CACHE, NEXT_CACHE)
+    await page.goto(site.url)
+    await expect
+      .poll(() => timesAsked(site, font), { timeout: UPDATE_TIMEOUT_MS })
+      .toBeGreaterThan(before)
+    await leave(page)
+
+    // Or the visit in there would save the page again, and that waits for the font too.
+    site.stopAnswering(font)
+    await expectSwitchWorks(page, site)
+  })
+})
+
 test.describe('a request that never gets an answer', () => {
   const SHORT_LIMIT_MS = 1000
   const PROMPT_MS = 5000
@@ -460,7 +536,7 @@ test.describe('a request that never gets an answer', () => {
 
   test.beforeEach(async ({ page, site }) => {
     await site.deploy('/sw.js', (source) =>
-      source.replace(/(_LIMIT_MS = )[\d_]+/g, `$1${SHORT_LIMIT_MS}`),
+      source.replace(/(?<!INSTALL)(_LIMIT_MS = )[\d_]+/g, `$1${SHORT_LIMIT_MS}`),
     )
     await firstVisit(page, site)
     await deployNext(page, site)
@@ -470,14 +546,6 @@ test.describe('a request that never gets an answer', () => {
   async function giveUpOn(page: Page, site: Site): Promise<void> {
     await expect(page.goto(site.url, { timeout: SHORT_LIMIT_MS / 2 })).rejects.toThrow()
     await page.goto('about:blank')
-  }
-
-  /** The old worker lets go, so the new one can take over and remove everything. */
-  async function expectSwitchWorks(page: Page, site: Site): Promise<void> {
-    await deployWorker(site, 'ENABLED = true', 'ENABLED = false')
-    await page.goto(site.url)
-    await expect.poll(() => cacheNames(page), { timeout: UPDATE_TIMEOUT_MS }).toEqual([])
-    await expect.poll(() => registrations(page)).toBe(0)
   }
 
   test('for the page: the stored one is shown', async ({ page, site }) => {
@@ -496,6 +564,9 @@ test.describe('a request that never gets an answer', () => {
     await page.goto(site.url)
     await expect(heading(page)).toHaveText(NEXT_HEADING)
     expect(Date.now() - start).toBeLessThan(PROMPT_MS)
+    // In a few of 100 runs Chromium never starts the next visit if the worker is replaced while it
+    // still saves this page. A worker that does nothing at all shows the same.
+    await saveIsOver(page)
     await expectSwitchWorks(page, site)
   })
 
