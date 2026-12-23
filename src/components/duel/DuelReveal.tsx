@@ -45,7 +45,7 @@ export function DuelReveal({ result, onNext }: DuelRevealProps): ReactElement {
       <Button
         size="lg"
         onClick={onNext}
-        className="min-h-11 w-40 rounded-full font-mono text-xs tracking-widest"
+        className="min-h-11 w-40 max-w-full rounded-full font-mono text-xs tracking-widest"
       >
         Next round
       </Button>

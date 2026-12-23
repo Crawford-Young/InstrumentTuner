@@ -77,7 +77,7 @@ export function DuelPanel({ match, onListen }: DuelPanelProps): ReactElement {
   return (
     <div ref={screenRef} className="flex w-full max-w-md flex-col items-center gap-6">
       <DuelHud players={state.players} activePlayer={activePlayer} startingHp={STARTING_HP} />
-      <div className="flex w-full flex-col items-center rounded-2xl border border-border bg-surface p-6 shadow-sm">
+      <div className="flex w-full flex-col items-center rounded-2xl border border-border bg-surface p-6 px-[min(1.5rem,8vw)] shadow-sm">
         {content}
       </div>
     </div>

@@ -159,6 +159,7 @@ describe('Duel focus', () => {
 
 describe('a new heading and the sticky header', () => {
   const HEADER_BOTTOM = 125
+  const FOCUS_RING_ROOM = 8
 
   function placeHeadingAt(top: number): ReturnType<typeof vi.fn> {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -176,7 +177,7 @@ describe('a new heading and the sticky header', () => {
     const scrollBy = placeHeadingAt(top)
     await startMatch(/guess the bpm/i)
     expect(scrollBy).toHaveBeenCalledOnce()
-    expect(top - scrollBy.mock.calls[0][1]).toBeGreaterThanOrEqual(HEADER_BOTTOM)
+    expect(top - scrollBy.mock.calls[0][1]).toBeGreaterThanOrEqual(HEADER_BOTTOM + FOCUS_RING_ROOM)
   })
 
   it('does not scroll for a heading in full view', async () => {

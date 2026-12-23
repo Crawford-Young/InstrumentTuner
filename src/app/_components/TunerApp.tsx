@@ -58,6 +58,12 @@ const SETTLE_MS = 800
 const PHONE_ONLY = 'hidden [@media(max-width:639px),(max-height:479px)]:inline-flex'
 const NOT_PHONE = '[@media(max-width:639px),(max-height:479px)]:hidden'
 
+// A large text size wraps the header over much of a phone, so there it scrolls away with the
+// page. em in a media query is the browser's text size. 17em takes in a 390px phone at 150%
+// (16.25em), and 16em of height a phone on its side. At normal text they are 272px and 256px,
+// smaller than the phones this layout is for, so there the header stays put.
+const SCROLLS_WITH_PAGE = '[@media(max-width:17em),(max-height:16em)]:static'
+
 // Both take whole cents, so the word and the number always agree.
 function getTuneStatus(cents: number | null): string | null {
   if (cents === null) return null
@@ -290,10 +296,12 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
       />
 
       <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="flex flex-1 flex-col">
-        <header className="sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur-sm">
+        <header
+          className={`sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur-sm ${SCROLLS_WITH_PAGE}`}
+        >
           <nav
             aria-label="Primary"
-            className={`mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap ${
+            className={`mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-[min(1rem,5vw)] py-2.5 sm:flex-nowrap ${
               bothRunning ? 'max-[359px]:gap-x-2' : ''
             }`}
           >
@@ -321,7 +329,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
             </TabsList>
 
             <div
-              className={`order-2 flex items-center gap-1.5 sm:order-3 ${
+              className={`order-2 flex flex-wrap items-center justify-end gap-1.5 sm:order-3 ${
                 bothRunning ? 'max-[359px]:gap-0.5' : ''
               }`}
             >
@@ -335,7 +343,13 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   className={HEADER_STOP}
                 >
                   <MicIcon />
-                  <span className={bothRunning ? 'max-[389px]:hidden' : ''}>Live</span>
+                  <span
+                    className={
+                      bothRunning ? 'max-[389px]:hidden [@media(max-width:17em)]:hidden' : ''
+                    }
+                  >
+                    Live
+                  </span>
                 </Button>
               )}
               {metronome.isPlaying && (
@@ -366,8 +380,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
         {/* Tuner */}
         <TabsContent value="tuner" className="mt-0 flex-1">
-          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
-            <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-[min(1rem,5vw)] [@media(max-width:639px),(max-height:479px)]:py-3">
+            <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4 [@media(max-width:639px),(max-height:479px)]:px-[min(1rem,5vw)]">
               <div className="flex flex-col items-center gap-1">
                 <h1 className="text-xl font-semibold tracking-tight text-foreground">
                   Instrument Tuner
@@ -379,7 +393,10 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
               <div className="flex w-full flex-wrap items-center justify-center gap-2">
                 <Select value={selectedInstrument.id} onValueChange={handleInstrumentChange}>
-                  <SelectTrigger className="min-h-11 w-37.5 px-2.5" aria-label="Instrument">
+                  <SelectTrigger
+                    className="min-h-11 w-37.5 max-w-full px-2.5"
+                    aria-label="Instrument"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   {/* Longer than a short screen: it scrolls inside the space there is. */}
@@ -402,7 +419,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
               </div>
 
               {/* A microphone error takes the idle readout's place, so nothing moves. */}
-              <div className="grid w-full items-center">
+              <div className="grid w-full grid-cols-1 items-center">
                 <div
                   className={`col-start-1 row-start-1 flex flex-col items-center gap-4 [@media(max-width:639px),(max-height:479px)]:gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row [@media(min-width:480px)_and_(max-height:479px)]:justify-center ${
                     error ? 'invisible' : ''
@@ -410,7 +427,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                 >
                   <TunerGauge cents={clampedCents} />
 
-                  <div className="flex w-36 flex-col items-center gap-1.5">
+                  <div className="flex w-36 max-w-full flex-col items-center gap-1.5">
                     <p
                       className={`font-mono text-xl font-semibold tracking-widest ${
                         tuneStatus === 'Tuned' ? ACCENT_TEXT : 'text-foreground/70'
@@ -472,8 +489,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
         {/* Note Detector */}
         <TabsContent value="note-detector" className="mt-0 flex-1">
-          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
-            <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-[min(1rem,5vw)] [@media(max-width:639px),(max-height:479px)]:py-3">
+            <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4 [@media(max-width:639px),(max-height:479px)]:px-[min(1rem,5vw)]">
               <div className="flex flex-col items-center gap-1">
                 <h1 className="text-xl font-semibold tracking-tight text-foreground">
                   Note Detector
@@ -483,7 +500,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                 </p>
               </div>
 
-              <div className="grid w-full items-center">
+              <div className="grid w-full grid-cols-1 items-center">
                 <div
                   className={`col-start-1 row-start-1 flex flex-col items-center gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row ${error ? 'invisible' : ''}`}
                 >
@@ -520,8 +537,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
         {/* Metronome */}
         <TabsContent value="metronome" className="mt-0 flex-1">
-          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
-            <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-[min(1rem,5vw)] [@media(max-width:639px),(max-height:479px)]:py-3">
+            <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4 [@media(max-width:639px),(max-height:479px)]:px-[min(1rem,5vw)]">
               <div className="flex flex-col items-center gap-1">
                 <h1 className="text-xl font-semibold tracking-tight text-foreground">Metronome</h1>
                 <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
@@ -531,8 +548,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
               {/* BPM display */}
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <div className="flex w-36 flex-col items-center gap-6 [@media(max-width:639px),(max-height:479px)]:gap-1">
-                  <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
+                <div className="flex w-36 max-w-full flex-col items-center gap-6 [@media(max-width:639px),(max-height:479px)]:gap-1">
+                  <p className="font-mono text-[min(4.5rem,30vw)] leading-none font-bold tabular-nums tracking-tight text-foreground">
                     {metronome.bpm}
                   </p>
                   <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
@@ -567,7 +584,11 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
               </div>
 
               {/* Time signature */}
-              <div role="group" aria-label="Beats per measure" className="flex gap-2">
+              <div
+                role="group"
+                aria-label="Beats per measure"
+                className="flex flex-wrap justify-center gap-2"
+              >
                 {BEATS_OPTIONS.map((n) => (
                   <Button
                     key={n}
@@ -601,7 +622,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
         {/* Duel */}
         <TabsContent value="duel" className="mt-0 flex-1">
-          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-[min(1rem,5vw)] [@media(max-width:639px),(max-height:479px)]:py-3">
             <DuelPanel match={duelMatch} onListen={metronome.stop} />
           </div>
         </TabsContent>

@@ -1,9 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
 
+import { setBrowserFontSize } from './support/browser-font-size'
+
 test.use({ hasTouch: true, isMobile: true })
 
 const DEFAULT_FONT_PX = 16
 const LARGE_FONT_PX = 24
+const HUGE_FONT_PX = 32
 const P1_GUESS = 120
 const P2_GUESS = 200
 
@@ -21,12 +24,6 @@ async function openDuel(page: Page): Promise<void> {
   })
   await page.getByRole('tab', { name: 'Duel' }).click()
   await expect(heading(page)).toHaveText('Duel')
-}
-
-/** The text size set in the browser; unlike a style on <html>, it also moves rem breakpoints. */
-async function setBrowserFontSize(page: Page, standard: number): Promise<void> {
-  const client = await page.context().newCDPSession(page)
-  await client.send('Page.setFontSizes', { fontSizes: { standard } })
 }
 
 /** Play from setup to setup, stopping at every screen on the way. */
@@ -63,6 +60,8 @@ for (const { width, height, fontSize } of [
   { width: 320, height: 454, fontSize: DEFAULT_FONT_PX },
   { width: 667, height: 331, fontSize: DEFAULT_FONT_PX },
   { width: 390, height: 664, fontSize: LARGE_FONT_PX },
+  { width: 320, height: 568, fontSize: HUGE_FONT_PX },
+  { width: 667, height: 331, fontSize: HUGE_FONT_PX },
 ]) {
   test(`every new screen shows its heading below the header at ${width}x${height}, ${fontSize}px text`, async ({
     page,
@@ -98,10 +97,14 @@ test('the Duel tab is no taller than the space under the header', async ({ page 
   expect(panel.y + panel.height).toBeLessThanOrEqual(height)
 })
 
-for (const width of [390, 360]) {
-  test(`nothing is cut off at the side at ${width}px with 150% text`, async ({ page }) => {
+for (const { width, fontSize } of [
+  { width: 390, fontSize: LARGE_FONT_PX },
+  { width: 360, fontSize: LARGE_FONT_PX },
+  { width: 320, fontSize: HUGE_FONT_PX },
+]) {
+  test(`nothing is cut off at the side at ${width}px with ${fontSize}px text`, async ({ page }) => {
     await page.setViewportSize({ width, height: 664 })
-    await setBrowserFontSize(page, LARGE_FONT_PX)
+    await setBrowserFontSize(page, fontSize)
     await openDuel(page)
     await playMatch(page, async (title) => {
       const { pageWidth, cutOff } = await page.evaluate(() => {

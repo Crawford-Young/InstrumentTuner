@@ -16,7 +16,7 @@ const MODES: ReadonlyArray<{ id: DuelMode; label: string; hint: string }> = [
 export function DuelSetup({ onStart }: DuelSetupProps): ReactElement {
   const [mode, setMode] = useState<DuelMode>('tap')
   return (
-    <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+    <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 px-[min(1.5rem,8vw)] shadow-sm">
       <div className="flex flex-col items-center gap-1">
         <h1 tabIndex={-1} className="text-xl font-semibold tracking-tight text-foreground">
           Duel
@@ -57,7 +57,7 @@ export function DuelSetup({ onStart }: DuelSetupProps): ReactElement {
       <Button
         size="lg"
         onClick={() => onStart(mode)}
-        className="min-h-11 w-40 rounded-full font-mono text-xs tracking-widest"
+        className="min-h-11 w-40 max-w-full rounded-full font-mono text-xs tracking-widest"
       >
         Start match
       </Button>

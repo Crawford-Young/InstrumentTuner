@@ -59,7 +59,7 @@ export function DuelTurn({
         <Button
           size="lg"
           onClick={() => setRevealed(true)}
-          className="w-40 rounded-full font-mono text-xs tracking-widest uppercase"
+          className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
         >
           Ready
         </Button>
@@ -76,7 +76,7 @@ export function DuelTurn({
         >
           Tap this tempo
         </h1>
-        <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
+        <p className="font-mono text-[min(4.5rem,30vw)] leading-none font-bold tabular-nums tracking-tight text-foreground">
           {target}
         </p>
         <p className="font-mono text-xs text-muted-foreground">
@@ -109,7 +109,7 @@ export function DuelTurn({
           playback.play(target, PLAYBACK_BEATS)
           onListen()
         }}
-        className="w-40 rounded-full font-mono text-xs tracking-widest uppercase"
+        className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
       >
         Listen{listensLeft < LISTENS_PER_TURN ? ` (${listensLeft} left)` : ''}
       </Button>
@@ -130,7 +130,7 @@ export function DuelTurn({
       <Button
         size="lg"
         onClick={() => onSubmit(guess)}
-        className="w-40 rounded-full font-mono text-xs tracking-widest uppercase"
+        className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
       >
         Submit
       </Button>
