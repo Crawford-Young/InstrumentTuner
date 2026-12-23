@@ -20,7 +20,7 @@ export async function generateMetadata(
   }
 }
 
-const EFFECTIVE_DATE = 'July 28, 2026'
+const EFFECTIVE_DATE = 'December 24, 2026'
 const CONTACT_EMAIL = 'hello@crawfordyoung.dev'
 
 export default function PrivacyPage() {
@@ -132,6 +132,11 @@ export default function PrivacyPage() {
               <strong className="text-foreground">Preference storage.</strong> Your light or dark
               theme choice is stored locally in your browser. It never leaves your device and is not
               a tracking cookie.
+            </li>
+            <li>
+              <strong className="text-foreground">Offline copy.</strong> Your browser keeps a copy
+              of the home page and its files, so the tools open without a connection. It holds
+              nothing about you.
             </li>
           </ul>
           <p className="mt-3">
