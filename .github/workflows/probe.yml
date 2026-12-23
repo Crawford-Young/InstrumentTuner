@@ -11,13 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: webkit, worker: new, args: '--repeat-each=5' }
-          - { browser: webkit, worker: new, args: '-g "leaving while" --repeat-each=20' }
-          - { browser: firefox, worker: new, args: '--repeat-each=5' }
-          - { browser: webkit, worker: old, args: '--repeat-each=2' }
-          - { browser: firefox, worker: old, args: '--repeat-each=2' }
-          - { browser: chromium, worker: new, args: '-g "for the page: the next" --repeat-each=300' }
-          - { browser: chromium, worker: new, args: '-g "never gets an answer" --repeat-each=80' }
+          - { browser: webkit, worker: new, args: 'diag.spec.ts' }
+          - { browser: chromium, worker: new, args: 'offline.spec.ts -g "for the page: the next" --repeat-each=300' }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
