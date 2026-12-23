@@ -13,6 +13,7 @@ jobs:
         include:
           - { browser: firefox, worker: says-why }
           - { browser: firefox, worker: says-why, again: 1 }
+          - { browser: firefox, worker: says-why, again: 2 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -27,4 +28,4 @@ jobs:
         run: cp sw-all.js public/sw.js
       - if: matrix.worker == 'says-why'
         run: node why.mjs && git diff public/sw.js
-      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} -g "font never|font is missing" --repeat-each=90 --trace off --reporter=list
+      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} -g "cannot" --repeat-each=50 --trace off --reporter=list
