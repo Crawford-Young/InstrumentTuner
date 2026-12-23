@@ -86,7 +86,10 @@ export function useMetronome(): MetronomeState {
       const now = ctx.currentTime
       skipMissedBeats(now)
       const beats = beatsRef.current
-      while (beats.length > 1 && !beats[1].click?.isPending()) beats.shift()
+      // Only the last beat heard or skipped is kept; -1, for none, removes nothing. After a freeze
+      // the lights of the others can still be waiting.
+      const lastPast = beats.findLastIndex(({ click }) => !click?.isPending())
+      beats.splice(0, lastPast).forEach(({ visualTimeout }) => clearTimeout(visualTimeout))
 
       const ahead = document.hidden ? HIDDEN_SCHEDULE_AHEAD_SEC : SCHEDULE_AHEAD_SEC
       while (nextBeatRef.current.time < now + ahead) {

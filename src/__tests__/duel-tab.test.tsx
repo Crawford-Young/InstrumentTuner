@@ -157,6 +157,68 @@ describe('Duel focus', () => {
   })
 })
 
+describe('a new heading and the sticky header', () => {
+  const HEADER_BOTTOM = 125
+
+  function placeHeadingAt(top: number): ReturnType<typeof vi.fn> {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.tagName === 'HEADER' ? new DOMRect(0, 0, 0, HEADER_BOTTOM) : new DOMRect(0, top)
+    })
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    return scrollBy
+  }
+
+  it('scrolls a covered heading out from under it', async () => {
+    const top = 37
+    const scrollBy = placeHeadingAt(top)
+    await startMatch(/guess the bpm/i)
+    expect(scrollBy).toHaveBeenCalledOnce()
+    expect(top - scrollBy.mock.calls[0][1]).toBeGreaterThanOrEqual(HEADER_BOTTOM)
+  })
+
+  it('does not scroll for a heading in full view', async () => {
+    const scrollBy = placeHeadingAt(HEADER_BOTTOM)
+    await startMatch(/guess the bpm/i)
+    expect(scrollBy).not.toHaveBeenCalled()
+  })
+})
+
+describe('Duel with the metronome running', () => {
+  const metronomeStop = (): HTMLElement | null =>
+    screen.queryByRole('button', { name: 'Metronome at 120 BPM — stop' })
+
+  async function startMatchOverMetronome(mode: RegExp): Promise<void> {
+    render(<TunerApp />)
+    await openTab(/metronome/i)
+    // jsdom loads no CSS, so the phone and desktop buttons are both there.
+    await user.click(screen.getAllByRole('button', { name: 'Start metronome' })[0])
+    await openTab(/duel/i)
+    await press(mode)
+    await press(/start match/i)
+    await press(/ready/i)
+  }
+
+  it('stops it for a listen', async () => {
+    await startMatchOverMetronome(/guess the bpm/i)
+    expect(metronomeStop()).toBeInTheDocument()
+    await press(/listen/i)
+    expect(metronomeStop()).not.toBeInTheDocument()
+    // The listen itself plays in full.
+    await press(/listen \(1 left\)/i)
+    expect(screen.getByRole('button', { name: /listen \(0 left\)/i })).toBeDisabled()
+  })
+
+  it('leaves it running through a tap turn', async () => {
+    await startMatchOverMetronome(/tap the bpm/i)
+    for (let i = 0; i < TAPS_PER_TURN; i++) await press(/^tap$/i)
+    expect(heading()).toHaveTextContent("P2's turn")
+    expect(metronomeStop()).toBeInTheDocument()
+  })
+})
+
 describe('Duel match across tab switches', () => {
   it('keeps the round, scores and result', async () => {
     await startMatch(/guess the bpm/i)

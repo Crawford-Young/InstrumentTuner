@@ -260,7 +260,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
               <TabsList
                 variant="pills"
-                className="order-3 flex h-auto w-full max-w-lg [@media(pointer:coarse)]:h-auto sm:order-2 sm:flex-1"
+                className="order-3 flex h-auto w-full max-w-lg max-sm:flex-wrap [@media(pointer:coarse)]:h-auto sm:order-2 sm:flex-1"
               >
                 <TabsTrigger value="tuner" variant="pills" className={triggerCls}>
                   Tuner
@@ -542,8 +542,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
           {/* Duel */}
           <TabsContent value="duel" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8">
-              <DuelPanel match={duelMatch} />
+            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+              <DuelPanel match={duelMatch} onListen={metronome.stop} />
             </div>
           </TabsContent>
         </Tabs>

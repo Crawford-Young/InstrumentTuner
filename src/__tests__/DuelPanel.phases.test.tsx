@@ -51,20 +51,20 @@ function makeMatch(state: DuelState): DuelMatch {
 describe('DuelPanel phases', () => {
   it('hides the HUD on setup', () => {
     const match = makeMatch({ ...baseState, phase: 'setup' })
-    render(<DuelPanel match={match} />)
+    render(<DuelPanel match={match} onListen={vi.fn()} />)
     expect(screen.queryByTestId('hud-player-0')).not.toBeInTheDocument()
   })
 
   it('renders P2 turn with HUD active on player 2', () => {
     const match = makeMatch({ ...baseState, phase: 'p2-turn' })
-    render(<DuelPanel match={match} />)
+    render(<DuelPanel match={match} onListen={vi.fn()} />)
     expect(screen.getByText(/P2's turn/i)).toBeInTheDocument()
     expect(screen.getByTestId('hud-player-1')).toHaveAttribute('data-active', 'true')
   })
 
   it('renders the reveal screen with HUD inactive', () => {
     const match = makeMatch({ ...baseState, phase: 'reveal', lastResult: result })
-    render(<DuelPanel match={match} />)
+    render(<DuelPanel match={match} onListen={vi.fn()} />)
     expect(screen.getByText(/P1 wins/i)).toBeInTheDocument()
     expect(screen.getByTestId('hud-player-0')).toHaveAttribute('data-active', 'false')
   })
@@ -76,7 +76,7 @@ describe('DuelPanel phases', () => {
       roundNumber: 4,
       lastResult: { ...result, defeated: true, winner: 0 },
     })
-    render(<DuelPanel match={match} />)
+    render(<DuelPanel match={match} onListen={vi.fn()} />)
     expect(screen.getByText(/P1 wins/i)).toBeInTheDocument()
     expect(screen.getByText(/4 rounds/i)).toBeInTheDocument()
     expect(screen.getByText(/Final round · Target 120/i)).toBeInTheDocument()
@@ -92,7 +92,7 @@ describe('DuelPanel phases', () => {
       roundNumber: 6,
       lastResult: { ...result, defeated: true, winner: 1 },
     })
-    render(<DuelPanel match={match} />)
+    render(<DuelPanel match={match} onListen={vi.fn()} />)
     expect(screen.getByText(/P2 wins/i)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /exit/i }))
     expect(match.resetToSetup).toHaveBeenCalledOnce()
