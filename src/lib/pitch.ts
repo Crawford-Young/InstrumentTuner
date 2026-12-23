@@ -31,6 +31,24 @@ const HOLD_MAX_GROWTH = 2
 const LEVEL_JUMP = 1.7 // ratio of mean powers between two buffers
 const SAME_NOTE_CENTS = 60
 
+// A string plucked while others ring. The sum repeats best at a period the notes share, often one
+// or two octaves below the new string, and no margin on that sum tells it from a note with a weak
+// fundamental. So the sound from before the pluck is taken out, at the level it still has, and
+// the rest is judged alone.
+// The old sound sets that level where it fails to repeat by at least this share of its power.
+// Elsewhere it is close to zero, and dividing by it would say nothing.
+const TELLING_DIFFERENCE = 0.1
+// Below this share of the power, the rest is the old sound's own wavering, not a new string.
+const MIN_NEW_SHARE = 0.3
+// A string plucked twice also leaves a rest, with some partials taken out, that can look an octave
+// or a twelfth higher. Two things give it away. Its dips miss the whole multiples of the first by
+// more than ~2 cents, and moving it by one period changes it by more than this share.
+const MULTIPLE_TOLERANCE = 0.001
+const MAX_REST_CHANGE = 0.02
+// Taking the old sound out is not exact, because its partials fade at different rates. This share
+// of what was taken out is allowed on top of the octave margin.
+const LEFTOVER = 0.1
+
 // Added to every difference value, relative to signal energy. Keeps the rounding residue
 // of a constant signal (DC) from looking like a perfect period.
 const DIFFERENCE_FLOOR = 1e-9
@@ -65,9 +83,19 @@ interface Reading {
   readonly repeats: number
 }
 
-/** The last reading. A caller that follows a note passes the same one in with every buffer. */
+/** What was heard in one buffer, kept so that it can be taken out of a later one. */
+interface Sound {
+  /** From differenceFunction, which adds up like power when sounds mix. */
+  readonly difference: Float64Array
+  readonly power: number
+}
+
+/** A caller that follows a note passes the same memory in with every buffer. */
 export interface PitchMemory {
+  /** The last reading. */
   current: Reading | null
+  /** The sound before the latest pluck. */
+  before: Sound | null
 }
 
 interface Dip {
@@ -171,26 +199,31 @@ function correlate(samples: Float32Array, window: number): Float64Array {
   return crossRe
 }
 
-// YIN's cumulative mean normalised difference function, for lags 0..maxLag.
-function normalisedDifference(samples: Float32Array, window: number, maxLag: number): Float64Array {
+// YIN's difference function, for lags 0..maxLag: how far the samples are from repeating.
+function differenceFunction(samples: Float32Array, window: number, maxLag: number): Float64Array {
   const correlation = correlate(samples, window)
   let windowEnergy = 0
   for (let i = 0; i < window; i++) windowEnergy += samples[i] * samples[i]
   const floor = windowEnergy * DIFFERENCE_FLOOR
 
   const result = new Float64Array(maxLag + 1)
-  result[0] = 1
   let laggedEnergy = windowEnergy
-  let runningSum = 0
   for (let lag = 1; lag <= maxLag; lag++) {
     const entering = samples[window + lag - 1]
     const leaving = samples[lag - 1]
     laggedEnergy += entering * entering - leaving * leaving
-    const difference = windowEnergy + laggedEnergy - 2 * correlation[lag] + floor
-    runningSum += difference
-    result[lag] = (difference * lag) / runningSum
+    result[lag] = windowEnergy + laggedEnergy - 2 * correlation[lag] + floor
   }
   return result
+}
+
+// Each value over the mean of those up to it, so that depths compare across lags and levels.
+function normalise(difference: Float64Array): Float64Array {
+  let runningSum = 0
+  return difference.map((value, lag) => {
+    runningSum += value
+    return lag === 0 ? 1 : (value * lag) / runningSum
+  })
 }
 
 // The lowest point of each valley below the YIN threshold, refined between samples by a
@@ -216,7 +249,7 @@ function findDips(cmndf: Float64Array, minLag: number, maxLag: number): Dip[] {
   return dips
 }
 
-function isPeriod(dip: Dip, dips: readonly Dip[]): boolean {
+function isPeriod(dip: Dip, dips: readonly Dip[], allowance = 0): boolean {
   const deepest = Math.min(...dips.map((other) => other.depth))
   const overallMargin = deepest + OVERALL_MARGIN
   if (dip.depth > deepest + overallMargin) return false
@@ -225,7 +258,46 @@ function isPeriod(dip: Dip, dips: readonly Dip[]): boolean {
   )
   if (!octaveBelow) return true
   const octaveMargin = Math.min(octaveBelow.depth + OCTAVE_BASE_MARGIN, OCTAVE_MAX_MARGIN)
-  return dip.depth <= octaveBelow.depth + octaveMargin
+  return dip.depth <= octaveBelow.depth + octaveMargin + allowance
+}
+
+// The period of a string plucked while the sound before it rings on, or undefined if that isn't
+// what this is. Where the new string repeats, only the old sound is left in the difference. So
+// the lowest ratio of the two differences is the share of the old sound still there. If the old
+// sound has stopped, that share comes out near zero, and the rest is the whole.
+function findAddedPeriod(
+  now: Sound,
+  before: Sound,
+  window: number,
+  minLag: number,
+  maxLag: number,
+): Dip | undefined {
+  let share = 1
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    if (before.difference[lag] < TELLING_DIFFERENCE * before.power * window) continue
+    share = Math.min(share, now.difference[lag] / before.difference[lag])
+  }
+  if (now.power - share * before.power < MIN_NEW_SHARE * now.power) return undefined
+
+  const rest = now.difference.map((value, lag) => value - share * before.difference[lag])
+  const dips = findDips(normalise(rest), minLag, maxLag)
+  const leftover = (LEFTOVER * share * before.power) / now.power
+  if (dips.length < 2 || !isPeriod(dips[0], dips, leftover)) return undefined
+  const [shortest] = dips
+  const isOneNote = dips.every(({ lag }) => {
+    const periods = lag / shortest.lag
+    return Math.abs(periods / Math.round(periods) - 1) < MULTIPLE_TOLERANCE
+  })
+  if (!isOneNote) return undefined
+
+  const period = Math.round(shortest.lag)
+  let change = 0
+  let total = 0
+  for (let lag = 1; lag + period <= maxLag; lag++) {
+    change += Math.abs(rest[lag + period] - rest[lag])
+    total += rest[lag]
+  }
+  return change < MAX_REST_CHANGE * total ? shortest : undefined
 }
 
 function meanPower(samples: Float32Array, window: number): number {
@@ -265,15 +337,16 @@ function continueFrom(reading: Reading, last: Reading | null): Reading {
  * Pitch of the newest part of the buffer, or null when there is no clear note.
  *
  * The octave comes from this buffer alone: the shortest lag that repeats about as well as
- * twice that lag. With a memory, the last reading may also stand against the octave below while
- * it fades. It never stands against a shorter lag: that locks leaps up onto the wrong octave.
+ * twice that lag. With a memory there are two exceptions. A string plucked while others ring is
+ * read without them, and the last reading may stand against the octave below while it fades. It
+ * never stands against a shorter lag: that locks leaps up onto the wrong octave.
  */
 export function detectPitchYIN(
   buffer: Float32Array,
   sampleRate: number,
-  memory: PitchMemory = { current: null },
+  memory: PitchMemory = { current: null, before: null },
 ): number | null {
-  const last = memory.current
+  const { current: last, before } = memory
   memory.current = null
 
   const minLag = Math.floor(sampleRate / MAX_PITCH_HZ)
@@ -285,7 +358,10 @@ export function detectPitchYIN(
   // Analyse the NEWEST samples — index 0 is oldest, buffer.length-1 is newest.
   const samples = buffer.subarray(buffer.length - window - maxLag)
   const power = meanPower(samples, window)
-  if (Math.sqrt(power) < RMS_THRESHOLD) return null
+  if (Math.sqrt(power) < RMS_THRESHOLD) {
+    memory.before = null
+    return null
+  }
 
   const readingAt = ({ lag }: Dip): Reading => ({
     freq: sampleRate / lag,
@@ -294,9 +370,25 @@ export function detectPitchYIN(
     repeats: 0,
   })
 
-  const dips = findDips(normalisedDifference(samples, window, maxLag), minLag, maxLag)
-  const period = dips.find((dip) => isHeld(readingAt(dip), last) || isPeriod(dip, dips))
+  const now: Sound = { difference: differenceFunction(samples, window, maxLag), power }
+  const dips = findDips(normalise(now.difference), minLag, maxLag)
+  const shared = dips.find((dip) => isPeriod(dip, dips))
+  const added = shared && before && findAddedPeriod(now, before, window, minLag, maxLag)
+  if (added && centDeviation(shared.lag, added.lag) > SAME_NOTE_CENTS) {
+    const reading = continueFrom(readingAt(added), last)
+    // Hold it from the second buffer on: as the old sound changes, it can no longer be taken out so
+    // cleanly. Not from the first, which may be a misread one.
+    const repeats = reading.repeats && Math.max(reading.repeats, HOLD_AFTER_REPEATS)
+    memory.current = { ...reading, repeats }
+    return memory.current.freq
+  }
+
+  const period = dips.find((dip) => isHeld(readingAt(dip), last) || dip === shared)
   if (!period) return null
   memory.current = continueFrom(readingAt(period), last)
+  // Nothing was added to a sound that is no louder than before. A louder one that has settled is
+  // what the next pluck will be added to.
+  const isSettled = last && power <= last.power && memory.current.repeats >= HOLD_AFTER_REPEATS
+  if (!before || power <= before.power || isSettled) memory.before = now
   return memory.current.freq
 }

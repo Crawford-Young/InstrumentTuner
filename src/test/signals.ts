@@ -3,6 +3,8 @@ export interface Voice {
   readonly partials: readonly number[]
   /** Seconds for a partial to fall by 1/e; omitted = sustained. */
   readonly decaySeconds?: number
+  /** How much faster each partial fades than the one below it, as a share; omitted = 0. */
+  readonly damping?: number
   /** String stiffness: stretches the upper partials sharp. */
   readonly inharmonicity?: number
 }
@@ -36,7 +38,7 @@ export function makeTone(
   sampleRate: number,
   voice: Voice = SINE,
 ): Float32Array {
-  const { partials, decaySeconds = Infinity, inharmonicity = 0 } = voice
+  const { partials, decaySeconds = Infinity, damping = 0, inharmonicity = 0 } = voice
   const out = new Float32Array(samples)
   const rms = Math.sqrt(partials.reduce((sum, a) => sum + (a * a) / 2, 0))
   partials.forEach((amplitude, index) => {
@@ -45,8 +47,9 @@ export function makeTone(
     const partialFreq = freq * k * stretch
     if (partialFreq >= sampleRate / 2) return
     const omega = (2 * Math.PI * partialFreq) / sampleRate
+    const partialDecay = decaySeconds / (1 + damping * index)
     for (let i = 0; i < samples; i++) {
-      const envelope = Math.exp(-i / sampleRate / decaySeconds)
+      const envelope = Math.exp(-i / sampleRate / partialDecay)
       out[i] += (amplitude / rms) * RMS_LEVEL * envelope * Math.sin(omega * i + k * 2.4)
     }
   })

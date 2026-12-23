@@ -27,7 +27,7 @@ function getMedian(values: number[]): number {
 }
 
 function startTrack(): Track {
-  return { history: [], memory: { current: null } }
+  return { history: [], memory: { current: null, before: null } }
 }
 
 export function usePitchDetector(

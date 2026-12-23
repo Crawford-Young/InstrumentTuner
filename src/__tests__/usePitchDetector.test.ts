@@ -294,6 +294,83 @@ describe('usePitchDetector after a leap down to a weak fundamental', () => {
   })
 })
 
+const LOW_STRING = [0.4, 1, 0.7, 0.45, 0.3, 0.2, 0.12, 0.08]
+const HIGH_STRING = [1, 0.6, 0.35, 0.2, 0.1, 0.06]
+const STRINGS = {
+  E2: { freq: 82.41, partials: LOW_STRING, decaySeconds: 2.5 },
+  A2: { freq: 110, partials: LOW_STRING, decaySeconds: 2.2 },
+  D3: { freq: 146.83, partials: HIGH_STRING, decaySeconds: 1.8 },
+  G3: { freq: 196, partials: HIGH_STRING, decaySeconds: 1.5 },
+  B3: { freq: 246.94, partials: HIGH_STRING, decaySeconds: 1.3 },
+  E4: { freq: 329.63, partials: HIGH_STRING, decaySeconds: 1.1 },
+}
+type StringName = keyof typeof STRINGS
+const STRING_STIFFNESS = 6e-5
+const STRING_DAMPING = 0.3
+const ROOM_NOISE = 0.0001
+
+interface Strum {
+  readonly strings: readonly StringName[]
+  readonly gap: number
+}
+
+describe('usePitchDetector while the strings before ring on', () => {
+  const STRUMS: readonly Strum[] = [
+    { strings: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'], gap: 2 },
+    { strings: ['E2', 'B3'], gap: 3 },
+    { strings: ['E2', 'E4'], gap: 3 },
+    { strings: ['B3', 'E4'], gap: 1 },
+    { strings: ['A2', 'D3'], gap: 2 },
+  ]
+  const LATE_SECONDS = [0, 0.0013, 0.0037] // moves the new string's partials against the old ones
+  const LISTEN_SECONDS = 1.1 // the last string fades first, and later the old ones pull it further
+  const RINGING_SETTLE_SECONDS = 0.35 // the buffer has to fill with the new string first
+  const TUNED_CENTS = 5 // the app shows "Tuned" within this
+
+  // The strings share partials, which pulls the reading some cents, but never so far that a flat
+  // string shows as tuned.
+  function isRight(freq: number | null, name: StringName, cents: number): boolean {
+    const { freq: inTune } = STRINGS[name]
+    if (!isReading(freq, semitonesFrom(inTune, cents / 100))) return false
+    return cents === 0 || centDeviation(freq!, inTune) < -TUNED_CENTS
+  }
+
+  function wrongReadings({ strings, gap }: Strum, cents: number, late: number): string[] {
+    const pluckedAt = strings.map((_, i) => BUFFER_SIZE / SAMPLE_RATE + i * (gap + late))
+    const samples = Math.round((pluckedAt.at(-1)! + LISTEN_SECONDS) * SAMPLE_RATE)
+    const heard = makeNoise(samples, ROOM_NOISE, 1 + Math.round(late * SAMPLE_RATE))
+    const targets = strings.map((name) => semitonesFrom(STRINGS[name].freq, cents / 100))
+    strings.forEach((name, i) => {
+      const start = Math.round(pluckedAt[i] * SAMPLE_RATE)
+      const voice = { ...STRINGS[name], damping: STRING_DAMPING, inharmonicity: STRING_STIFFNESS }
+      makeTone(targets[i], samples - start, SAMPLE_RATE, voice).forEach((sample, at) => {
+        heard[start + at] += sample
+      })
+    })
+    const readings = listenTo(highPass(heard, SAMPLE_RATE, 80, -3))
+    return strings.flatMap((name, i) => {
+      // A reading's time is where its buffer starts, so the buffer ends that much later.
+      const from = pluckedAt[i] - BUFFER_SIZE / SAMPLE_RATE + RINGING_SETTLE_SECONDS
+      const to = (pluckedAt[i + 1] ?? Infinity) - BUFFER_SIZE / SAMPLE_RATE
+      return readings
+        .filter((r) => r.time >= from && r.time < to)
+        .filter((r) => !isRight(r.freq, name, cents))
+        .map((r) => `${name} +${(r.time - from).toFixed(2)} s: ${r.freq?.toFixed(1)}`)
+    })
+  }
+
+  for (const strum of STRUMS) {
+    for (const late of LATE_SECONDS) {
+      it.each([0, -15, -20])(
+        `reads each of ${strum.strings.join(', ')}, ${strum.gap + late} s apart, %i cents off`,
+        (cents) => {
+          expect(wrongReadings(strum, cents, late)).toEqual([])
+        },
+      )
+    }
+  }
+})
+
 describe('usePitchDetector with a stray frame', () => {
   it('ignores one misread frame in a steady note', () => {
     const [note, stray] = [220, 293.66].map((freq) => makeTone(freq, 8192, SAMPLE_RATE))
