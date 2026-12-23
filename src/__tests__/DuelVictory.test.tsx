@@ -53,7 +53,7 @@ describe('DuelVictory', () => {
     render(
       <DuelVictory winner="P1" rounds={3} result={result} onRematch={vi.fn()} onExit={vi.fn()} />,
     )
-    expect(screen.getByText(/36 gap × ×2 = 72 damage/)).toBeInTheDocument()
+    expect(screen.getByText(/^36 gap × 2 = 72 damage$/)).toBeInTheDocument()
   })
 
   it('Rematch and Exit fire callbacks', async () => {

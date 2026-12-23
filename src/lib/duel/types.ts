@@ -3,6 +3,9 @@ export const MAX_TARGET_BPM = 200
 export const BPM_RANGE = MAX_TARGET_BPM - MIN_TARGET_BPM // 160
 export const STARTING_HP = BPM_RANGE // max losable in one round at x1
 export const MAX_DISTANCE = BPM_RANGE
+export const REQUIRED_TAPS = 4
+export const LISTENS_PER_TURN = 2 // the first listen and one replay
+export const DEFAULT_GUESS = Math.round((MIN_TARGET_BPM + MAX_TARGET_BPM) / 2)
 
 export type DuelMode = 'tap' | 'guess'
 export type DuelPhase = 'setup' | 'p1-turn' | 'p2-turn' | 'reveal' | 'victory'
@@ -36,4 +39,6 @@ export interface DuelState {
   readonly p2Answer: number | null
   readonly lastResult: RoundResult | null
   readonly roundNumber: number
+  readonly guess: number // slider position of the turn in progress
+  readonly listensLeft: number // in the turn in progress
 }
