@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
 import { axeSource } from './support/axe-source.mjs'
-import { writeSineWav } from './support/sine-wav'
+import { microphoneHearing } from './support/microphone'
 import { stretchFont } from './support/wide-font'
 
 interface AxeWindow {
@@ -18,21 +18,13 @@ interface Box {
 }
 
 const A2_HZ = 110
-const TONE_SECONDS = 2
 const SPOKEN_TIMEOUT_MS = 10_000
 const MIN_TARGET = 44
 
 test.use({
   hasTouch: true,
   isMobile: true,
-  launchOptions: {
-    args: [
-      '--use-fake-ui-for-media-stream',
-      '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-audio-capture=${writeSineWav(A2_HZ, TONE_SECONDS)}`,
-      '--autoplay-policy=no-user-gesture-required',
-    ],
-  },
+  ...microphoneHearing(A2_HZ),
 })
 
 const micButton = (page: Page) => page.getByRole('button', { name: /^(Start|Stop) microphone$/ })
