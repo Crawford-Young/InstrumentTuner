@@ -757,6 +757,26 @@ describe('useAudioAnalyzer when the audio context is interrupted', () => {
     },
   )
 
+  it('ignores the first resume failing once a later one has the audio running', async () => {
+    const frames = queueFrames()
+    const first = Promise.withResolvers<void>()
+    mockAudioContext.state = 'suspended'
+    mockAudioContext.resume.mockReturnValueOnce(first.promise)
+    const { stream, stopTrack } = fakeStream()
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(stream)
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      void result.current.start()
+    })
+    await act(async () => frames.run(0))
+    mockAudioContext.state = 'running'
+    await act(async () => first.reject(new DOMException('No', 'InvalidStateError')))
+
+    expect(result.current.error).toBeNull()
+    expect(result.current.isRunning).toBe(true)
+    expect(stopTrack).not.toHaveBeenCalled()
+  })
+
   it('reads once a context that was slow to start is running', async () => {
     const frames = queueFrames()
     mockAudioContext.state = 'suspended'
