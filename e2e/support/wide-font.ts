@@ -9,7 +9,9 @@ const LONGEST_NAME = 'Half step down'
  */
 export async function stretchFont(page: Page, width: number): Promise<void> {
   await page.getByRole('combobox', { name: 'Instrument' }).evaluate(
-    (trigger, { name, width }) => {
+    async (trigger, { name, width }) => {
+      // Measured before the page's own font arrives, the stretch would be too much for it.
+      await document.fonts.ready
       const probe = trigger.appendChild(document.createElement('span'))
       probe.style.cssText = 'position: absolute; white-space: nowrap'
       probe.textContent = name

@@ -259,6 +259,7 @@ test('the Note Detector keeps its size when a note is heard', async ({ page }) =
   expect(await boxOf(page, 'Stop microphone')).toEqual(before)
 })
 
+const SIDE_MARGIN = 16
 const WIDTHS = [320, 360, 375, 390, 430, 568, 640, 667, 740, 768, 820, 1024] as const
 
 interface HeaderLayout {
@@ -319,9 +320,9 @@ for (const { font, isWide } of [
         expect(stop.height, `target height at ${width}px`).toBeGreaterThanOrEqual(MIN_TARGET)
       }
       expect(tabRows, `rows of tabs at ${width}px`).toBe(1)
-      // Running sounds must not wrap the header onto another line or push it off the side.
+      // Running sounds must not wrap the header onto another line or into its side margin.
       expect(height, `header height at ${width}px`).toBe(idleHeights.get(width))
-      expect(rightEdge, `right edge at ${width}px`).toBeLessThanOrEqual(width)
+      expect(rightEdge, `right edge at ${width}px`).toBeLessThanOrEqual(width - SIDE_MARGIN)
     }
 
     await metronomeStop.click()

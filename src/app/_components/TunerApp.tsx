@@ -345,7 +345,9 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                   <MicIcon />
                   <span
                     className={
-                      bothRunning ? 'max-[389px]:hidden [@media(max-width:17em)]:hidden' : ''
+                      bothRunning
+                        ? 'max-[389px]:hidden sm:max-md:hidden [@media(max-width:17em)]:hidden'
+                        : ''
                     }
                   >
                     Live
