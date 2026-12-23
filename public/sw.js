@@ -68,6 +68,8 @@ function saved(request) {
 function save(page) {
   return navigator.locks.request(CACHE, async () => {
     requireUsable(page)
+    // No page means that an earlier save failed halfway. WebKit cannot use what that left behind.
+    if (!(await caches.match(HOME, { cacheName: CACHE }))) await caches.delete(CACHE)
     const cache = await caches.open(CACHE)
     const files = named(await page.clone().text(), NAMED_IN_PAGE, self.location.href)
     await storeFiles(cache, files)
