@@ -1,75 +1,53 @@
-import { APP_URL, DEPLOYMENT } from './support/app'
 import { test } from './support/site'
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-const regs = (page: Page) =>
-  page.evaluate(async () =>
-    (await navigator.serviceWorker.getRegistrations()).map(
-      (r) => `i:${r.installing?.state} w:${r.waiting?.state} a:${r.active?.state}`,
-    ),
-  )
-void APP_URL
-for (const [name, wait, status, noStore] of [
-  ['as the test', 0, 404, false],
-  ['settle 3 s before the second visit', 3000, 404, false],
-  ['settle, no-store on the 404', 3000, 404, true],
-  ['settle, 500', 3000, 500, false],
-  ['settle, dropped connection', 3000, 0, false],
+const locks = (page: Page) =>
+  page.evaluate(async () => {
+    const { held, pending } = await navigator.locks.query()
+    return `held ${held?.length} pending ${pending?.length}`
+  })
+
+const trace = (source: string): string =>
+  `const RUN = Math.random().toString(36).slice(2, 6)
+   const say = (what) => fetch('/say/' + RUN + '/' + encodeURIComponent(what)).catch(() => {})
+   say('script runs')
+  ` +
+  source
+    .replace('event.waitUntil(storeHome())', "event.waitUntil(storeHome().then(() => say('installed'), async (e) => { await say('install failed ' + e); throw e }))")
+    .replace('requireUsable(page)\n', "say('lock got'); requireUsable(page)\n")
+    .replace('const cache = await caches.open(CACHE)\n', "const cache = await caches.open(CACHE); say('cache open, ' + (await cache.keys()).length)\n")
+    .replace('await storeFiles(cache, files)\n', "await storeFiles(cache, files); say('page files stored')\n")
+    .replace('const inCss =', "say('sheet read ' + css.length); const inCss =")
+
+for (const [name, edit] of [
+  ['as it is', (s: string) => s],
+  ['no lock', (s: string) => s.replace('navigator.locks.request(CACHE, async () => {', '(async () => {').replace(/\n  \}\)\n\}\n\n\/\/ The files of this site/, '\n  })()\n}\n\n// The files of this site')],
+  ['waits for every file', (s: string) => s.replace(/return Promise\.all\(\n    urls\.map/, "return Promise.allSettled(\n    urls.map").replace(/await cache\.put\(url, file\)\n    \}\),\n  \)/, "await cache.put(url, file)\n    }),\n  ).then((all) => { const bad = all.find((one) => one.status === 'rejected'); if (bad) throw bad.reason })")],
 ] as const)
   for (const run of [1, 2])
     test(`${name} #${run}`, async ({ page, site }) => {
       test.setTimeout(60_000)
       const log: string[] = []
       const t0 = Date.now()
-      const note = (s: string) => log.push(`${Date.now() - t0}ms ${s}`)
+      let read = 0
+      const note = (s: string) => {
+        for (const path of site.asked.slice(read)) if (path.startsWith('/say/')) log.push('      ' + decodeURIComponent(path.slice(5)))
+        read = site.asked.length
+        log.push(`${Date.now() - t0}ms ${s}`)
+      }
+      await site.deploy('/sw.js', (s) => trace(edit(s)))
       await page.goto(`${site.url}/privacy`)
       const css = (await page.locator('link[rel=stylesheet]').first().getAttribute('href'))!
       const sheet = await (await fetch(site.url + css)).text()
-      const html = await (await fetch(site.url)).text()
       const fonts = [...sheet.matchAll(/url\("?([^")]+\.woff2)/g)].map((m) => new URL(m[1], site.url + css).pathname)
       const font = fonts.find((f) => !f.includes('.p.'))!
-      void html
-      site.answer(font, (r) => {
-        if (status === 0) return void r.destroy()
-        r.writeHead(status, noStore ? { 'cache-control': 'no-store' } : {}).end()
-      })
-      const from = site.asked.length
-      await page.goto(site.url)
-      note('visit 1 loaded')
-      await expect.poll(() => site.asked.slice(from).some((p) => p.startsWith(font)), { timeout: 15000 }).toBe(true)
-      note('font asked; regs ' + JSON.stringify(await regs(page)))
-      await expect.poll(async () => (await regs(page)).length, { timeout: 15000 }).toBe(0)
-      note('regs 0')
-      await page.waitForTimeout(wait)
-      note('regs ' + JSON.stringify(await regs(page)))
-      site.stopAnswering(font)
-      const visit = async (n: number): Promise<boolean> => {
-        const at = site.asked.length
+      site.answer(font, (r) => r.writeHead(404).end())
+      for (const n of [1, 2, 3]) {
+        if (n === 2) site.stopAnswering(font)
         await page.goto(site.url)
-        const ready = await page.evaluate(() =>
-          Promise.race([
-            navigator.serviceWorker.ready.then(() => true),
-            new Promise<boolean>((r) => setTimeout(() => r(false), 6000)),
-          ]),
-        )
-        const asked = site.asked.slice(at)
-        note(
-          `visit ${n}: ready=${ready} regs=${JSON.stringify(await regs(page))} asked ${asked.length}, sw.js ${asked.filter((p) => p.startsWith('/sw.js')).length}, / ${asked.filter((p) => p === '/').length}, font ${asked.filter((p) => p.startsWith(font)).length}`,
-        )
-        if (!ready)
-          note(
-            'manual register: ' +
-              (await page.evaluate(async () => {
-                try {
-                  const r = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-                  return `ok i:${r.installing?.state} a:${r.active?.state}`
-                } catch (e) {
-                  return String(e)
-                }
-              })),
-          )
-        return ready
+        note(`visit ${n} loaded`)
+        await page.waitForTimeout(4000)
+        note(`visit ${n} +4s: ${await locks(page)} fonts asked ${site.asked.filter((p) => p.startsWith(font)).length}`)
       }
-      for (const n of [2, 3, 4]) if (await visit(n)) break
-      console.log(`PROBE ${test.info().title} ${DEPLOYMENT}\n  @ ` + log.join('\n  @ '))
+      console.log(`PROBE ${test.info().title}\n  @ ` + log.join('\n  @ '))
     })
