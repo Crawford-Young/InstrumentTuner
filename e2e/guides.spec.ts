@@ -75,3 +75,56 @@ for (const { slug, tables, stringTables } of GUIDE_TABLES) {
     await expect(page.getByText('| String')).toHaveCount(0)
   })
 }
+
+// Padding on the cells keeps neighbouring columns apart. Measured on the text itself, since
+// the cell boxes always touch.
+const MIN_COLUMN_GAP_PX = 12
+const TABLE_WIDTHS = [320, 375, 1280] as const
+
+for (const { slug } of GUIDE_TABLES) {
+  for (const width of TABLE_WIDTHS) {
+    test(`guide page "${slug}" keeps table columns apart at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto(guidePath(slug))
+      await expect(page.getByRole('table').first()).toBeVisible()
+
+      const layout = await page.evaluate(() => {
+        const textBox = (node: Element): DOMRect => {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          return range.getBoundingClientRect()
+        }
+        const tables = [...document.querySelectorAll<HTMLTableElement>('article table')].map(
+          (table) => {
+            const rows = [...table.rows].map((row) => [...row.cells].map(textBox))
+            const columns = rows[0].map((_, i) => rows.map((row) => row[i].left))
+            return {
+              minGap: Math.min(
+                ...rows.flatMap((row) => row.slice(1).map((box, i) => box.left - row[i].right)),
+              ),
+              firstColumnOffset: Math.max(
+                ...columns[0].map((left) =>
+                  Math.abs(left - textBox(document.querySelector('article p')!).left),
+                ),
+              ),
+              columnSpread: Math.max(
+                ...columns.map((lefts) => Math.max(...lefts) - Math.min(...lefts)),
+              ),
+              overflow: table.scrollWidth - table.clientWidth,
+            }
+          },
+        )
+        const root = document.documentElement
+        return { tables, pageOverflow: root.scrollWidth - root.clientWidth }
+      })
+
+      expect(layout.pageOverflow).toBeLessThanOrEqual(0)
+      for (const table of layout.tables) {
+        expect(table.minGap).toBeGreaterThanOrEqual(MIN_COLUMN_GAP_PX)
+        expect(table.firstColumnOffset).toBeLessThan(1)
+        expect(table.columnSpread).toBeLessThan(1)
+        expect(table.overflow).toBeLessThanOrEqual(0)
+      }
+    })
+  }
+}

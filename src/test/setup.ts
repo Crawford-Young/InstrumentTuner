@@ -63,6 +63,8 @@ Object.defineProperty(global.navigator, 'mediaDevices', {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // The selected tab lives in the URL, which would otherwise carry into the next test.
+  window.history.replaceState(null, '', '/')
   mockBiquadFilterNode.type = BIQUAD_DEFAULTS.type
   mockBiquadFilterNode.frequency.value = BIQUAD_DEFAULTS.frequency
   mockBiquadFilterNode.Q.value = BIQUAD_DEFAULTS.q

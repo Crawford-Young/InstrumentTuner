@@ -6,6 +6,7 @@ import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
 import { useMetronome } from '@/hooks/useMetronome'
 import { useDuelMatch } from '@/hooks/useDuelMatch'
+import { useHashTab, type Mode } from '@/hooks/useHashTab'
 import { TunerGauge, roundCents } from '@/components/TunerGauge'
 import { StringSelector } from '@/components/StringSelector'
 import { MetronomeBeat } from '@/components/MetronomeBeat'
@@ -35,8 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/lib/ui'
-
-type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
 
 const MAX_NEEDLE_CENTS = 50
 const TUNED_CENTS = 5
@@ -139,7 +138,7 @@ interface TunerAppProps {
 }
 
 export function TunerApp({ children }: TunerAppProps): React.ReactNode {
-  const [mode, setMode] = useState<Mode>('tuner')
+  const [mode, setMode] = useHashTab()
   const [selectedInstrument, setSelectedInstrument] = useState<Instrument>(INSTRUMENTS[0])
   const [lockedStringIndex, setLockedStringIndex] = useState<number | null>(null)
 
@@ -323,7 +322,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
         }}
       />
 
-      <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="flex flex-1 flex-col">
+      <Tabs value={mode} onValueChange={setMode} className="flex flex-1 flex-col">
         <header
           className={`sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur-sm ${SCROLLS_WITH_PAGE}`}
         >
