@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 import { microphoneHearing } from '../e2e/support/microphone'
 import { APP_URL, DEPLOYMENT } from './support/app'
-import { test, type Site } from './support/site'
+import { notes, test, type Site } from './support/site'
 
 const A2_HZ = 110
 const DETECTION_TIMEOUT_MS = 10_000
@@ -56,6 +56,7 @@ async function firstVisit(page: Page, site: Site): Promise<void> {
 /** Nothing of the page that was open before can help the one that opens now. */
 async function openOffline(page: Page, site: Site): Promise<void> {
   await page.goto('about:blank')
+  notes.push(`${Date.now()} disconnect`)
   site.disconnect()
   await page.goto(site.url)
 }
@@ -72,6 +73,28 @@ async function expectWorksOffline(page: Page, site: Site, version: string): Prom
   await expect(heading(page)).toHaveText(version)
   // A tab only opens once the page's scripts have run.
   await openTab(page, 'Metronome')
+  if (missedFiles(site).length > 0) {
+    const seen = await page.evaluate(async () => {
+      const said = new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener('message', ({ data }) => resolve(data))
+        navigator.serviceWorker.startMessages()
+      })
+      navigator.serviceWorker.controller?.postMessage('')
+      return {
+        now: Date.now(),
+        origin: performance.timeOrigin,
+        controller: navigator.serviceWorker.controller?.scriptURL,
+        sheets: document.styleSheets.length,
+        resources: performance.getEntriesByType('resource').map((e) => {
+          const r = e as PerformanceResourceTiming
+          return [r.name.slice(-60), r.initiatorType, Math.round(r.startTime), Math.round(r.workerStart), Math.round(r.responseEnd), r.responseStatus].join(' ')
+        }),
+        worker: await Promise.race([said, new Promise((r) => setTimeout(() => r('silent'), 3000))]),
+      }
+    })
+    console.log(notes.slice(-60).map((n) => `NOTES ${n}`).join('\n'))
+    console.log(JSON.stringify(seen, null, 1).replaceAll('\n', '\nSEEN '))
+  }
   expect(missedFiles(site)).toEqual([])
 }
 
