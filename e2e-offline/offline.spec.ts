@@ -456,6 +456,12 @@ test.describe('a request that never gets an answer', () => {
     await deployNext(page, site)
   })
 
+  /** The visitor leaves before the worker stops waiting. */
+  async function giveUpOn(page: Page, site: Site): Promise<void> {
+    await expect(page.goto(site.url, { timeout: SHORT_LIMIT_MS / 2 })).rejects.toThrow()
+    await page.goto('about:blank')
+  }
+
   /** The old worker lets go, so the new one can take over and remove everything. */
   async function expectSwitchWorks(page: Page, site: Site): Promise<void> {
     await deployWorker(site, 'ENABLED = true', 'ENABLED = false')
@@ -473,9 +479,7 @@ test.describe('a request that never gets an answer', () => {
 
   test('for the page: the next visit is not held up', async ({ page, site }) => {
     site.answer('/', stalled)
-    // The visitor gives up before the worker does.
-    await expect(page.goto(site.url, { timeout: SHORT_LIMIT_MS / 2 })).rejects.toThrow()
-    await page.goto('about:blank')
+    await giveUpOn(page, site)
     site.stopAnswering('/')
 
     const start = Date.now()
@@ -489,8 +493,7 @@ test.describe('a request that never gets an answer', () => {
     site.answer('/', (response) =>
       response.writeHead(200, { 'content-type': 'text/html' }).write('<!doctype html><p>Start'),
     )
-    await page.goto(site.url, { waitUntil: 'commit' })
-    await page.goto('about:blank')
+    await giveUpOn(page, site)
     await page.waitForTimeout(SHORT_LIMIT_MS * 2)
     site.stopAnswering('/')
 
