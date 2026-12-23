@@ -31,6 +31,8 @@ export interface Site {
   readonly stopAnswering: (path: string) => void
 }
 
+export const notes: string[] = []
+
 interface RunningSite {
   readonly site: Site
   readonly close: () => Promise<void>
@@ -62,8 +64,10 @@ async function openSite(port: number): Promise<RunningSite> {
   const server = createServer((request, response) => {
     const path = request.url ?? ''
     asked.push(path)
+    notes.push(`${Date.now()} asked ${path}`)
     if (!connected) {
       missed.push(path)
+      notes.push(`${Date.now()} missed ${path} ${JSON.stringify(Object.fromEntries(Object.entries(request.headers).filter(([k]) => /sec-|refer|purpose|cache|pragma/.test(k))))}`)
       request.socket.destroy()
       return
     }
