@@ -11,13 +11,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: webkit, worker: new, args: '--repeat-each=6' }
-          - { browser: webkit, worker: no-css, args: '' }
-          - { browser: firefox, worker: no-css, args: '' }
-          - { browser: firefox, worker: new, args: '-g "cannot" --repeat-each=60' }
-          - { browser: firefox, worker: new, args: '-g "cannot" --repeat-each=61' }
-          - { browser: firefox, worker: new, args: '-g "cannot" --repeat-each=62' }
-          - { browser: firefox, worker: new, args: '-g "cannot" --repeat-each=63' }
+          - { browser: webkit, worker: new, args: '--repeat-each=5' }
+          - { browser: webkit, worker: new, args: '-g "leaving while" --repeat-each=20' }
+          - { browser: firefox, worker: new, args: '--repeat-each=5' }
+          - { browser: webkit, worker: old, args: '--repeat-each=2' }
+          - { browser: firefox, worker: old, args: '--repeat-each=2' }
+          - { browser: chromium, worker: new, args: '-g "for the page: the next" --repeat-each=300' }
+          - { browser: chromium, worker: new, args: '-g "never gets an answer" --repeat-each=80' }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -28,6 +28,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install ${{ matrix.browser }} --with-deps
       - uses: ./.github/actions/silent-sound-output
-      - if: matrix.worker == 'no-css'
-        run: node mutcss.mjs && git diff public/sw.js
+      - if: matrix.worker == 'old'
+        run: cp old-sw.js public/sw.js
       - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} ${{ matrix.args }} --trace off --reporter=list
