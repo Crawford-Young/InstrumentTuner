@@ -1,0 +1,25 @@
+import * as OLD from './old.ts'; const MINE=await import(process.env.V); import * as LIVE from './live.ts'
+import {readFileSync,readdirSync} from 'node:fs'
+const D=process.argv[2],SR=44100,L={};for(const f of readdirSync(D).filter(f=>f.endsWith('.f32'))){const b=readFileSync(D+'/'+f);L[f.slice(0,-4)]=new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))}
+const hp=x=>{const w=2*Math.PI*80/SR,al=Math.sin(w)/(2*10**(-3/20)),c=Math.cos(w),a0=1+al,b0=(1+c)/2/a0,b1=-(1+c)/a0,a1=-2*c/a0,a2=(1-al)/a0,y=new Float32Array(x.length);let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=b0*x[i]+b1*x1+b0*x2-a1*y1-a2*y2;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
+const med=a=>[...a].sort((p,q)=>p-q)[a.length>>1]
+function track(M,x){const live=M===LIVE,z=live?x:hp(x),step=Math.round(SR/(live?60:27)),H=live?7:3;let hist=[],mem={current:null,before:null},prev=null;const out=[]
+ for(let e=8192;e<=x.length;e+=step){const b=z.subarray(e-8192,e),f=live?M.detectPitchYIN(b,SR,prev):M.detectPitchYIN(b,SR,mem)
+  if(f!==null){const v=hist.filter(q=>q!==null);if(v.length&&Math.abs(1200*Math.log2(f/med(v)))>800)hist.length=0}
+  hist.push(f);if(hist.length>H)hist.shift();const v=hist.filter(q=>q!==null),r=v.length?med(v):null;if(v.length)prev=r;out.push([e/SR,r])}return out}
+const N={C:0,Cs:1,D:2,Ds:3,E:4,F:5,G:7,A:9,As:10,B:11},hz=k=>{const m=k.match(/_([A-Gs]+)(\d)/);return 440*2**((N[m[1]]+12*(+m[2]-4)-9)/12)}
+const M={old:OLD,mine:MINE,live:LIVE},T={},worst=[]
+function run(group,seq,gap,gain=1){const n=Math.round((gap*(seq.length-1)+.35+1.2)*SR),x=new Float32Array(n)
+ seq.forEach((k,i)=>{const a=Math.round((.05+i*gap)*SR),s=L[k];for(let j=0;j<s.length&&a+j<n;j++)x[a+j]+=s[j]*.25*(i&&i===seq.length-1?gain:1)})
+ const r={};for(const m of ['old','mine']){const tr=track(M[m],x);let ok=0,all=0;seq.forEach((k,i)=>{const t0=.05+i*gap+.3,t1=i<seq.length-1?.05+(i+1)*gap:9;for(const[t,f]of tr)if(t>t0&&t<t1&&(i||seq.length===1)){all++;if(f&&Math.abs(1200*Math.log2(f/hz(k)))<60)ok++}});r[m]=100*ok/all}
+ const g=T[group]??={n:0,old:0,mine:0,live:0};g.n++;for(const m of ['old','mine'])g[m]+=r[m]
+ if(r.mine<r.live-10||r.mine<r.old-10)worst.push([group,seq.join('>'),gap,gain,'old',r.old|0,'mine',r.mine|0,'live',r.live|0].join(' '))}
+
+
+const O=['E2','A2','D3','G3','B3','E4'],TT={};const lines=[]
+function one(g,p,seq,gap,gain){const n=Math.round((gap*(seq.length-1)+1.6)*SR),x=new Float32Array(n);seq.forEach((k,i)=>{const s=L[p+'_'+k],a=Math.round((.05+i*gap)*SR),q=i===seq.length-1?gain:1;for(let j=0;j<s.length&&a+j<n;j++)x[a+j]+=s[j]*.25*q})
+ const want=hz(p+'_'+seq.at(-1)),r={};for(const m of ['old','mine']){const fr=track(M[m],x).filter(([t])=>t>.05+gap*(seq.length-1)+.3);const c=f=>Math.abs(1200*Math.log2(f/want))<60;r[m]=[Math.round(100*fr.filter(([,f])=>f&&c(f)).length/fr.length),Math.round(100*fr.filter(([,f])=>f&&!c(f)&&!seq.some(k=>Math.abs(1200*Math.log2(f/hz(p+'_'+k)))<60)).length/fr.length)]}
+ const t=TT[g]??={n:0,old:0,mine:0,oldNone:0,mineNone:0,better:0,worse:0};t.n++;t.old+=r.old[0];t.mine+=r.mine[0];t.oldNone+=r.old[1];t.mineNone+=r.mine[1];if(r.mine[0]>r.old[0]+5)t.better++;if(r.mine[0]<r.old[0]-5||r.mine[1]>r.old[1]+5){t.worse++;lines.push([p,seq.join('>'),gap,gain,'old',...r.old,'mine',...r.mine].join(' '))}}
+for(const p of ['guitar-acoustic','guitar-nylon'])for(const gap of [.7,1,1.5,2,2.5])for(const gain of [.3,.6,1])for(let a=0;a<6;a++)for(let b=0;b<6;b++)if(a!==b){one('any two strings '+(a<b?'up':'down'),p,[O[a],O[b]],gap,gain);one('back to first string',p,[O[a],O[b],O[a]],gap,gain);if(b===a+1)one('neighbour up, plucked twice',p,[O[a],O[b],O[b]],gap,gain)}
+for(const k in TT){const t=TT[k];console.log(k.padEnd(30),'n',t.n,'right old',(t.old/t.n).toFixed(1),'mine',(t.mine/t.n).toFixed(1),'| a note nobody played old',(t.oldNone/t.n).toFixed(1),'mine',(t.mineNone/t.n).toFixed(1),'| better',t.better,'worse',t.worse)}
+console.log(lines.join('\n'))
