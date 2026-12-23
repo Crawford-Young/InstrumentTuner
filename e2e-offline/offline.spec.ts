@@ -198,6 +198,8 @@ test.describe('after one visit, without a connection', () => {
   })
 
   test('a guide is not answered with the tuner', async ({ page, site }) => {
+    // WebKit keeps showing the page that was open when the next one cannot be reached.
+    await page.goto('about:blank')
     await expect(page.goto(`${site.url}${GUIDE}`)).rejects.toThrow()
     expect(site.missed).toContain(GUIDE)
     await expect(page.getByRole('tab', { name: 'Tuner' })).toHaveCount(0)
@@ -365,6 +367,8 @@ test('a first visit that could not be stored is made up for by the next', async 
 
   await page.goto(site.url)
   await expect.poll(() => site.asked).toContain(`${font}?dpl=${DEPLOYMENT}`)
+  // WebKit does not list a worker that is still being installed.
+  await saveIsOver(page)
   await expect.poll(() => registrations(page)).toBe(0)
 
   site.stopAnswering(font)
