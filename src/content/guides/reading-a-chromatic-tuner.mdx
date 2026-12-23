@@ -29,17 +29,32 @@ that was nearly perfect (on a low string) or badly sharp (on a high one).
 
 ## How this tuner displays it
 
-The tuner on this site compares the pitch it detects against the nearest note in equal
-temperament, referenced to A4 = 440 Hz, and shows the difference on a needle:
+The **Tuner** tab on this site compares the pitch it detects against one target, and the
+instrument picker decides what the targets are:
 
-- **The needle spans ±50 cents.** Fifty cents is half a semitone — the point at which
-  you're closer to the _next_ note than the one displayed. Any error larger than that
-  clamps to the end of the scale, because past that point the tuner re-labels your pitch
-  as the neighboring note instead.
+- **Pick an instrument or a tuning** (guitar, Drop D, ukulele and so on) and the target is
+  the closest string in it. Tap a string to lock the tuner onto it, and tap it again to let
+  go.
+- **Pick Chromatic** and the target is the nearest of all twelve notes. Use it for other
+  instruments and tunings, from about 65 Hz up to 2,000 Hz. That goes below a guitar's low D,
+  but not down to the lowest strings of a bass. The note is shown large where the string
+  buttons would be. Check it is the note you want: a string more than half a semitone
+  out is closer to the next note, and the tuner measures it against that one.
+
+Targets are equal temperament, referenced to A4 = 440 Hz, and the difference shows on a
+needle:
+
+- **The needle spans ±50 cents.** That is half a semitone each way. Any error larger than
+  that clamps the needle to the end of the scale, while the number under it keeps showing
+  the real difference.
 - **The "Tuned" band is ±5 cents.** When the detected pitch is within 5 cents of the
   target, the display reads **Tuned**. Outside that band it tells you the direction to
   move: **Tune up** when you're flat (negative cents), **Tune down** when you're sharp
   (positive cents).
+
+If you only want to know which note you're hearing, use the **Note Detector** tab (**Notes**
+on phones). It shows the nearest note and the frequency to 0.1 Hz, with no cents or Tuned
+message.
 
 Why ±5 cents and not zero? A vibrating string isn't a laboratory oscillator — its pitch
 wavers slightly as the note decays, and the attack of a pluck reads sharper than the

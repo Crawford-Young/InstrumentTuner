@@ -1,27 +1,17 @@
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
 import { ThemeProvider } from 'next-themes'
 import { Analytics } from '@vercel/analytics/next'
 import { ADSENSE_PUBLISHER_ID } from '@/lib/adsense'
 import { SITE_URL } from '@/lib/site-routes'
+import { geistMono, geistSans } from '@/app/fonts'
 import './globals.css'
-
-const geistSans = Geist({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-})
-
-const geistMono = Geist_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
-  display: 'swap',
-})
 
 // metadataBase alone emits nothing — it only resolves relative urls inside other
 // metadata fields, so the openGraph block is what actually advertises og:url.
 // Don't remove it as redundant; before it landed this host served no canonical
-// metadata at all. No `images` key: this repo ships no OG image.
+// metadata at all. No `images` key: opengraph-image.png beside this file supplies
+// it. A route with its own openGraph replaces this block, image included, so it
+// passes on the parent's images.
 export const metadata: Metadata = {
   title: 'Instrument Tuner',
   description: 'Real-time chromatic instrument tuner',

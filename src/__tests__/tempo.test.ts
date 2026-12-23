@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { averageBpmFromTaps } from '@/lib/tempo'
+import { averageBpmFromTaps, secondsPerBeat } from '@/lib/tempo'
 
 describe('averageBpmFromTaps', () => {
   it('returns null for fewer than 2 taps', () => {
@@ -21,5 +21,12 @@ describe('averageBpmFromTaps', () => {
 
   it('rounds to nearest integer bpm', () => {
     expect(averageBpmFromTaps([0, 700])).toBe(86)
+  })
+})
+
+describe('secondsPerBeat', () => {
+  it('is the time between two beats', () => {
+    expect(secondsPerBeat(120)).toBe(0.5)
+    expect(secondsPerBeat(40)).toBe(1.5)
   })
 })

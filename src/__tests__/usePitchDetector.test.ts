@@ -93,4 +93,14 @@ describe('usePitchDetector', () => {
     rerender({ data: makeSine(440, 8192) })
     expect(result.current.closestNote).toBe('A4')
   })
+
+  it('starts again after the microphone stops, without the notes from before', () => {
+    const { result, rerender } = renderHook(({ data }) => usePitchDetector(data), {
+      initialProps: { data: makeSine(261.63, 8192) as Float32Array | null },
+    })
+    rerender({ data: makeSine(261.63, 8192) })
+    rerender({ data: null })
+    rerender({ data: makeSine(293.66, 8192) })
+    expect(result.current.closestNote).toBe('D4')
+  })
 })

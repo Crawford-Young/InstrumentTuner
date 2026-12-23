@@ -1,6 +1,6 @@
 # Standard Tuning Reference
 
-"Standard tuning" is the default set of pitches an instrument is built and taught around. It is a convention, not a law of physics — but it is the convention every chord chart, lesson, and play-along recording assumes, so it is the first thing to get right. This page lists the standard tuning for each instrument this app supports, with the exact frequencies the [tuner](/) listens for, and explains the one case (Bb trumpet) where the note you read is not the pitch you hear.
+"Standard tuning" is the default set of pitches an instrument is built and taught around. It is a convention, not a law of physics — but it is the convention every chord chart, lesson, and play-along recording assumes, so it is the first thing to get right. This page lists the standard tuning for guitar and ukulele and the written notes for Bb trumpet, with the exact frequencies the [tuner](/) listens for, and explains the one case (Bb trumpet) where the note you read is not the pitch you hear.
 
 ## Guitar: E2 to E4
 
@@ -15,7 +15,7 @@ Six strings, tuned in fourths except for one major third between the G and B str
 | 2nd            | B3   | 246.94 Hz |
 | 1st (thinnest) | E4   | 329.63 Hz |
 
-The number after each note name is its octave. Both E strings are the note E, two octaves apart — E4 vibrates exactly four times as fast as E2. That octave number matters when you tune: a string held at the right note but the wrong octave will read as in tune on some tuners while sounding obviously wrong. This tuner tracks the full frequency, so it will steer you to the correct octave.
+The number after each note name is its octave. Both E strings are the note E, two octaves apart — E4 vibrates exactly four times as fast as E2. That octave number matters when you tune: a string held at the right note but the wrong octave will read as in tune on some tuners while sounding obviously wrong. This tuner tracks the full frequency: tap a string on the Tuner tab to lock it, and it will steer you to that exact octave.
 
 ## Ukulele: reentrant G-C-E-A
 
@@ -28,7 +28,7 @@ A soprano, concert, or tenor ukulele in standard tuning:
 | 2nd                  | E4   | 329.63 Hz |
 | 1st                  | A4   | 440.00 Hz |
 
-Notice the surprise in the 4th string: G4 is _higher_ than the C4 and E4 that follow it. This is called reentrant tuning — the strings do not descend in pitch from top to bottom the way guitar strings do. The high G is what gives the ukulele its bright, close-voiced strum. If you are coming from guitar, resist the instinct to tune that 4th string down an octave to G3: the tuner expects G4 at 392 Hz, and so does virtually all ukulele music.
+Notice the surprise in the 4th string: G4 is _higher_ than the C4 and E4 that follow it. This is called reentrant tuning — the strings do not descend in pitch from top to bottom the way guitar strings do. The high G is what gives the ukulele its bright, close-voiced strum. If you are coming from guitar, resist the instinct to tune that 4th string down an octave to G3: with **Ukulele** picked the tuner expects G4 at 392 Hz, and so does most ukulele music. Some players do fit a thicker 4th string made for G3. If yours has one, pick **Ukulele low G**.
 
 ## Bb trumpet: written notes vs. concert pitch
 
@@ -47,11 +47,13 @@ This app follows the player's point of view: the tuner displays the _written_ no
 | B4           | 440.00 Hz          |
 | C5           | 466.16 Hz          |
 
-If you ever cross-check against a piano or a generic tuner app, remember the offset: your written C is the piano's Bb. That single fact resolves almost every "my tuner says I am a whole step off" panic.
+If you ever cross-check against a piano or a generic tuner app, remember the offset: your written C is the piano's Bb. The same goes for **Chromatic** in this app's picker, which shows concert names: your written C4 reads A#3, another name for Bb3. That single fact resolves almost every "my tuner says I am a whole step off" panic.
 
 ## Reading the target row in the tuner
 
-Open the [tuner](/), pick your instrument, and play one note. The app compares the incoming pitch against the table above for that instrument and locks onto the closest target — you do not have to select which string you are tuning. The target note lights up, and the needle shows how far you are from it in cents. Aim for the center: within ±5 cents the display marks you as tuned, which is closer than most ears can distinguish.
+Open the [tuner](/), pick your instrument, and play one note. The app compares the incoming pitch against the table above for that instrument and picks the closest target — you do not have to select which string you are tuning. If a string is far enough out that the app picks its neighbor, tap the string you're tuning to lock the tuner onto it, and tap it again to let go. The target note lights up, and the needle shows how far you are from it in cents. Aim for the center: within ±5 cents the display marks you as tuned, which is closer than most ears can distinguish.
+
+The picker also has Half step down, [Drop D](/guides/drop-d-tuning), [DADGAD](/guides/dadgad-tuning) and [Open G and Open D](/guides/open-g-and-open-d-tuning) for guitar. For other tunings and instruments, **Chromatic** follows whichever note is nearest.
 
 From here:
 
