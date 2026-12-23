@@ -113,7 +113,10 @@ for (const { width, fontSize } of [
       await openDuel(page)
       await playMatch(page, async (title) => {
         const { pageWidth, cutOff } = await page.evaluate(() => {
-          const controls = document.querySelectorAll('header :is(a, button), [role="tabpanel"] *')
+          // A health bar's fill slides out of sight inside its track, which is checked itself.
+          const controls = document.querySelectorAll(
+            'header :is(a, button), [role="tabpanel"] :not([role="progressbar"] > *)',
+          )
           const outside = [...controls].filter((el) => {
             const card = el.closest('[role="tabpanel"] .rounded-2xl')
             const { left, right } = (card ?? document.documentElement).getBoundingClientRect()
