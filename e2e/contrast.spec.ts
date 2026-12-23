@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
+import { press } from './support/duel'
+
 // Inactive pill tabs sit on bg-muted. In the light theme the muted-foreground
 // token there read 4.39:1, under WCAG AA (#40). Both themes are seeded
 // explicitly so neither side relies on the app default.
@@ -110,8 +112,8 @@ for (const theme of THEMES) {
       await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
       await page.goto('/')
       await page.getByRole('tab', { name: 'Duel' }).click()
-      await page.getByRole('button', { name: /start match/i }).click()
-      await page.getByRole('button', { name: /ready/i }).click()
+      await press(page.getByRole('button', { name: /start match/i }))
+      await press(page.getByRole('button', { name: /ready/i }))
 
       const fills = page.getByRole('progressbar').locator('> *')
       await expect(fills).toHaveCount(2)

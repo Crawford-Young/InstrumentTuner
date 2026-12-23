@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from 'react'
 import { Button } from '@/lib/ui'
 import type { DuelMode } from '@/lib/duel/types'
+import { ScreenButton } from './ScreenButton'
 
 export interface DuelSetupProps {
   readonly onStart: (mode: DuelMode) => void
@@ -54,13 +55,13 @@ export function DuelSetup({ onStart }: DuelSetupProps): ReactElement {
         })}
       </div>
 
-      <Button
+      <ScreenButton
         size="lg"
         onClick={() => onStart(mode)}
         className="min-h-11 w-40 max-w-full rounded-full font-mono text-xs tracking-widest"
       >
         Start match
-      </Button>
+      </ScreenButton>
     </div>
   )
 }

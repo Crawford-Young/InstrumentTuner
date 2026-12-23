@@ -1,7 +1,7 @@
 // src/hooks/useTapTempo.ts
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { averageBpmFromTaps, type TapEvent } from '@/lib/tempo'
 
 export interface UseTapTempoOptions {
@@ -36,6 +36,12 @@ export function useTapTempo({ requiredTaps, onComplete }: UseTapTempoOptions): T
     timestampsRef.current = []
     setTapCount(0)
   }, [])
+
+  // Time spent on another page or with the phone locked is not a gap between two beats.
+  useEffect(() => {
+    document.addEventListener('visibilitychange', reset)
+    return () => document.removeEventListener('visibilitychange', reset)
+  }, [reset])
 
   return { tapCount, tap, reset }
 }

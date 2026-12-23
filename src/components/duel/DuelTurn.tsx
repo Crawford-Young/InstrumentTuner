@@ -11,6 +11,7 @@ import {
   REQUIRED_TAPS,
   type DuelMode,
 } from '@/lib/duel/types'
+import { ScreenButton } from './ScreenButton'
 import { useScreenFocus } from './useScreenFocus'
 
 const PLAYBACK_BEATS = 8
@@ -61,13 +62,13 @@ export function DuelTurn({
         <p className="text-sm text-muted-foreground">
           Other player, look away. Press Ready when {player} is set.
         </p>
-        <Button
+        <ScreenButton
           size="lg"
           onClick={() => setRevealed(true)}
           className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
         >
           Ready
-        </Button>
+        </ScreenButton>
       </div>
     )
   }
@@ -87,6 +88,7 @@ export function DuelTurn({
         <p className="font-mono text-xs text-muted-foreground">
           {tapTempo.tapCount}/{REQUIRED_TAPS} taps
         </p>
+        {/* Not a ScreenButton: a tap of the tempo counts however soon it comes. */}
         <Button
           size="lg"
           onClick={tapTempo.tap}
@@ -107,7 +109,7 @@ export function DuelTurn({
       >
         Guess the tempo
       </h1>
-      <Button
+      <ScreenButton
         size="lg"
         disabled={listensLeft <= 0}
         onClick={() => {
@@ -117,7 +119,7 @@ export function DuelTurn({
         className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
       >
         Listen{listensLeft < LISTENS_PER_TURN ? ` (${listensLeft} left)` : ''}
-      </Button>
+      </ScreenButton>
 
       <div className="w-full">
         <p className="mb-2 font-mono text-4xl font-bold tabular-nums text-foreground">{guess}</p>
@@ -132,13 +134,13 @@ export function DuelTurn({
         />
       </div>
 
-      <Button
+      <ScreenButton
         size="lg"
         onClick={() => onSubmit(guess)}
         className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
       >
         Submit
-      </Button>
+      </ScreenButton>
     </div>
   )
 }

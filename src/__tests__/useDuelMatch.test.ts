@@ -3,6 +3,9 @@ import { describe, it, expect } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useDuelMatch, duelReducer } from '@/hooks/useDuelMatch'
 import { STARTING_HP } from '@/lib/duel/types'
+import { setUpDuel } from '@/test/duel'
+
+setUpDuel()
 
 // Deterministic RNG: always midpoint -> target 120
 // randomTarget(rng) = MIN_TARGET_BPM + Math.round(rng() * (MAX_TARGET_BPM - MIN_TARGET_BPM))
@@ -133,6 +136,21 @@ describe('useDuelMatch', () => {
     useUpTurn()
     act(() => result.current.rematch())
     expect(result.current.state).toMatchObject({ phase: 'p1-turn', ...fresh })
+  })
+
+  it('survives the app unmounting, as when a link leaves the page', () => {
+    const first = renderHook(() => useDuelMatch(rng))
+    act(() => first.result.current.startMatch('guess'))
+    act(() => first.result.current.submit(97))
+    act(() => first.result.current.spendListen())
+    const left = first.result.current.state
+    first.unmount()
+
+    const { result } = renderHook(() => useDuelMatch(rng))
+    expect(result.current.state).toEqual(left)
+    expect(result.current.state).toMatchObject({ phase: 'p2-turn', p1Answer: 97, listensLeft: 1 })
+    act(() => result.current.submit(120))
+    expect(result.current.state.phase).toBe('reveal')
   })
 
   it('reducer default arm returns the same state reference for unknown action types', () => {
