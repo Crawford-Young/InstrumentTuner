@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
@@ -20,6 +20,7 @@ import {
   type StringTuning,
 } from '@/lib/instruments'
 import { ACCENT_TEXT } from '@/lib/accent-text'
+import { focusInView } from '@/lib/focus-in-view'
 import {
   Button,
   Tabs,
@@ -220,8 +221,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
   // For buttons that disappear when pressed, which would drop focus to the body. A hidden
   // element ignores focus(), so of the two microphone buttons the one on screen takes it.
-  const moveFocus = (selector: string, options?: FocusOptions) => {
-    mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => el.focus(options))
+  const moveFocus = (selector: string, focus = focusInView) => {
+    mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => focus(el))
   }
 
   // The two layouts have a Start button each. When the window changes from one to the other,
@@ -239,9 +240,9 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     }
     const onResize = () => {
       if (!lastFocused?.isConnected || !isHidden(lastFocused)) return
-      moveFocus(`[aria-label="${lastFocused.getAttribute('aria-label')}"]`, {
-        preventScroll: true,
-      })
+      moveFocus(`[aria-label="${lastFocused.getAttribute('aria-label')}"]`, (el) =>
+        el.focus({ preventScroll: true }),
+      )
     }
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
@@ -252,6 +253,16 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
       window.removeEventListener('resize', onResize)
     }
   }, [])
+
+  // Tab moves focus right after the key goes down. Firefox then leaves a control that is partly
+  // behind the header where it is, so once focus has moved, scroll the rest of it into view.
+  const showFocused = (event: KeyboardEvent) => {
+    if (event.key !== 'Tab') return
+    requestAnimationFrame(() => {
+      const focused = document.activeElement
+      if (mainRef.current?.contains(focused)) focused?.scrollIntoView({ block: 'nearest' })
+    })
+  }
 
   const stopFromHeader = (stopSound: () => void) => {
     stopSound()
@@ -293,6 +304,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   return (
     <main
       ref={mainRef}
+      onKeyDown={showFocused}
       className={`relative flex min-h-screen flex-col bg-background ${CLEAR_OF_HEADER}`}
     >
       <div

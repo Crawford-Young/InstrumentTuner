@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 import { setBrowserFontSize } from './support/browser-font-size'
 import { microphoneHearing } from './support/microphone'
+import { resizeTo } from './support/viewport'
 
 const TABS = ['Tuner', 'Note', 'Metronome', 'Duel']
 const A2_HZ = 110
@@ -16,12 +17,18 @@ async function openTab(page: Page, tab: string): Promise<void> {
   await expect(trigger).toHaveAttribute('aria-selected', 'true')
 }
 
+/** Tab scrolls a control out from behind the header in the frame after it gets focus. */
+async function nextFrame(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+}
+
 /** Shift+Tab from the foot of the page up to the header; the controls it covered on the way. */
 async function coveredOnTheWayUp(page: Page): Promise<string[]> {
   const covered: string[] = []
   await page.locator('footer a').last().focus()
   for (let step = 0; step < MAX_STEPS; step++) {
     await page.keyboard.press('Shift+Tab')
+    await nextFrame(page)
     const { name, top, headerBottom, place } = await page.locator(':focus').evaluate((el) => ({
       name: el.getAttribute('aria-label') ?? el.textContent,
       top: el.getBoundingClientRect().top,
@@ -59,7 +66,7 @@ test(
   'the tallest header does not cover the focused control either',
   { tag: '@devtools' },
   async ({ page }) => {
-    await page.setViewportSize({ width: 412, height: 664 })
+    await resizeTo(page, { width: 412, height: 664 })
     await setBrowserFontSize(page, LARGE_FONT_PX)
     await page.goto('/')
     await page.getByRole('button', { name: 'Start microphone' }).click()
@@ -74,13 +81,14 @@ test('moving between tabs with the arrow keys leaves the page where it was scrol
   page,
 }) => {
   const scrolledTo = 40
-  await page.setViewportSize({ width: 390, height: 664 })
+  await resizeTo(page, { width: 390, height: 664 })
   await page.goto('/')
   await openTab(page, 'Tuner')
   await page.evaluate((y) => window.scrollTo(0, y), scrolledTo)
   for (const tab of TABS.slice(1)) {
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('tab', { name: tab })).toBeFocused()
+    await nextFrame(page)
     expect(await page.evaluate(() => window.scrollY), tab).toBe(scrolledTo)
   }
 })
