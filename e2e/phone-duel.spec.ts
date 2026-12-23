@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
 import { DEFAULT_FONT_PX, fontSizeTag, setBrowserFontSize } from './support/browser-font-size'
+import { resizeTo } from './support/viewport'
 
 test.use({ hasTouch: true, isMobile: true })
 
@@ -29,6 +30,7 @@ async function openDuel(page: Page): Promise<void> {
 async function playMatch(page: Page, onScreen: (title: string) => Promise<void>): Promise<void> {
   const arriveAt = async (title: string): Promise<void> => {
     await expect(heading(page)).toHaveText(title)
+    await expect(heading(page)).toBeFocused()
     await onScreen(title)
   }
   const playRound = async (): Promise<void> => {
@@ -66,11 +68,10 @@ for (const { width, height, fontSize } of [
     `every new screen shows its heading below the header at ${width}x${height}, ${fontSize}px text`,
     { tag: fontSizeTag(fontSize) },
     async ({ page }) => {
-      await page.setViewportSize({ width, height })
+      await resizeTo(page, { width, height })
       await setBrowserFontSize(page, fontSize)
       await openDuel(page)
       await playMatch(page, async (title) => {
-        await expect(heading(page)).toBeFocused()
         const titleBox = (await heading(page).boundingBox())!
         const header = (await page.locator('header').boundingBox())!
         expect(titleBox.y, title).toBeGreaterThanOrEqual(header.y + header.height)
@@ -81,7 +82,7 @@ for (const { width, height, fontSize } of [
 }
 
 test('the page stays put when the new heading is already in view', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 664 })
+  await resizeTo(page, { width: 390, height: 664 })
   await openDuel(page)
   const scrolledTo = 40
   await page.evaluate((y) => window.scrollTo(0, y), scrolledTo)
@@ -92,7 +93,7 @@ test('the page stays put when the new heading is already in view', async ({ page
 
 test('the Duel tab is no taller than the space under the header', async ({ page }) => {
   const height = 664
-  await page.setViewportSize({ width: 390, height })
+  await resizeTo(page, { width: 390, height })
   await openDuel(page)
   const panel = (await page.getByRole('tabpanel').boundingBox())!
   expect(panel.y + panel.height).toBeLessThanOrEqual(height)
@@ -107,7 +108,7 @@ for (const { width, fontSize } of [
     `nothing is cut off at the side at ${width}px with ${fontSize}px text`,
     { tag: '@devtools' },
     async ({ page }) => {
-      await page.setViewportSize({ width, height: 664 })
+      await resizeTo(page, { width, height: 664 })
       await setBrowserFontSize(page, fontSize)
       await openDuel(page)
       await playMatch(page, async (title) => {
