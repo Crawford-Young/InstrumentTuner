@@ -49,7 +49,12 @@ export function DuelTurn({
 
   if (!revealed) {
     return (
-      <div ref={screenRef} className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
+      // The key gives the challenge a heading of its own: focusing one that has focus is silent.
+      <div
+        key="privacy-gate"
+        ref={screenRef}
+        className="flex w-full max-w-sm flex-col items-center gap-6 text-center"
+      >
         <h1 tabIndex={-1} className="text-lg font-semibold text-foreground">
           {player}&apos;s turn
         </h1>
