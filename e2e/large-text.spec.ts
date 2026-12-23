@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 import { DEFAULT_FONT_PX, fontSizeTag, setBrowserFontSize } from './support/browser-font-size'
 import { microphoneHearing } from './support/microphone'
+import { resizeTo } from './support/viewport'
 
 // Phones with the browser's text size at 150% (24px) or 200% (32px).
 const LARGE_FONT_PX = 24
@@ -17,7 +18,7 @@ test.use({
 })
 
 async function openApp(page: Page, width: number, height: number, font: number): Promise<void> {
-  await page.setViewportSize({ width, height })
+  await resizeTo(page, { width, height })
   await setBrowserFontSize(page, font)
   await page.goto('/')
 }

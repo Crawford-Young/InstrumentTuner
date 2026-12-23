@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 
+import { resizeTo } from './support/viewport'
+
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
 const NARROWEST_PHONE = 320
@@ -48,7 +50,7 @@ test('the full stop after Retry never starts a line of its own', async ({ page }
   await expect(retry).toBeVisible()
 
   for (let width = NARROWEST_PHONE; width <= WIDEST_PHONE; width += WIDTH_STEP) {
-    await page.setViewportSize({ width, height: 844 })
+    await resizeTo(page, { width, height: 844 })
     const gap = await retry.evaluate((button) => {
       const stop = document.createRange()
       stop.selectNode(button.nextSibling!)

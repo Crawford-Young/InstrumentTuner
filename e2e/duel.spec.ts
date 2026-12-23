@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
+import { resizeTo } from './support/viewport'
+
 declare global {
   interface Window {
     clicksScheduled: number
@@ -118,7 +120,7 @@ test('Listen stops a running metronome; the screens before it do not', async ({ 
 })
 
 test('the mode hints fit their buttons at 320 px', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+  await resizeTo(page, { width: 320, height: 568 })
   await page.goto('/')
   await page.getByRole('tab', { name: 'Duel' }).click()
   for (const name of [/tap the bpm/i, /guess the bpm/i]) {

@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { axeSource } from './support/axe-source.mjs'
 import { microphoneHearing } from './support/microphone'
 import { stretchFont } from './support/wide-font'
+import { resizeTo } from './support/viewport'
 
 interface AxeWindow {
   readonly axe: {
@@ -63,7 +64,7 @@ const PHONES = [
 
 for (const { width, height, visible } of PHONES) {
   test(`Start and the gauge fit above the fold at ${width}x${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: visible })
+    await resizeTo(page, { width, height: visible })
     await page.goto('/')
 
     await expect(micButton(page)).toHaveCount(1)
@@ -84,7 +85,7 @@ test('a denied microphone explains itself above the fold without moving Start', 
       Promise.reject(new DOMException('denied', 'NotAllowedError'))
   })
   const { width, visible } = PHONES[0]
-  await page.setViewportSize({ width, height: visible })
+  await resizeTo(page, { width, height: visible })
   await page.goto('/')
 
   for (const [tab, readout] of [
@@ -108,7 +109,7 @@ test('a denied microphone explains itself above the fold without moving Start', 
 
 for (const { width, height, visible } of PHONES) {
   test(`Start on the other tabs fits above the fold at ${width}x${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: visible })
+    await resizeTo(page, { width, height: visible })
     await page.goto('/')
     for (const [tab, name] of [
       ['Notes', 'Start microphone'],
@@ -139,26 +140,26 @@ test('Start keeps keyboard focus when turning the screen changes the layout', as
         { width: 640, height: 400 },
       ],
     ]) {
-      await page.setViewportSize(from)
+      await resizeTo(page, from)
       await page.getByRole('tab', { name: tab }).click()
       const start = page.getByRole('button', { name })
       await start.focus()
-      await page.setViewportSize(to)
+      await resizeTo(page, to)
       await expect(start, `${tab} at ${to.width}px`).toBeFocused()
-      await page.setViewportSize(from)
+      await resizeTo(page, from)
       await expect(start, `${tab} back at ${from.width}px`).toBeFocused()
     }
   }
 })
 
 test('Start does not take focus back once focus has left it', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 800 })
+  await resizeTo(page, { width: 1000, height: 800 })
   await page.goto('/')
   await waitUntilInteractive(page)
   const start = page.getByRole('button', { name: 'Start microphone' })
   await start.focus()
   await start.blur()
-  await page.setViewportSize({ width: 620, height: 800 })
+  await resizeTo(page, { width: 620, height: 800 })
   await expect(start).toBeInViewport()
   await nextFrames(page)
   await expect(start).not.toBeFocused()
@@ -168,7 +169,7 @@ test('moving focus between the layouts leaves the page where it was scrolled', a
   // A font that arrives late is first used at the next layout change. That changes the page's
   // height and with it how far it can scroll, so this page keeps the system font throughout.
   await page.route('**/*.woff2', (route) => route.abort())
-  await page.setViewportSize({ width: 1000, height: 800 })
+  await resizeTo(page, { width: 1000, height: 800 })
   await page.goto('/')
   await waitUntilInteractive(page)
   await page.getByRole('button', { name: 'Start microphone' }).click()
@@ -180,7 +181,7 @@ test('moving focus between the layouts leaves the page where it was scrolled', a
   // More than the allowance below, so a jump to the top can't pass.
   expect(scrollY).toBeGreaterThan(100)
 
-  await page.setViewportSize({ width: 620, height: 800 })
+  await resizeTo(page, { width: 620, height: 800 })
   await expect(stop).toBeFocused()
   await nextFrames(page)
   // The tool above the intro is 8px shorter in the phone layout, and the browser may take that off
@@ -190,7 +191,7 @@ test('moving focus between the layouts leaves the page where it was scrolled', a
 })
 
 test('large text keeps the metronome controls inside the card', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 664 })
+  await resizeTo(page, { width: 390, height: 664 })
   await page.goto('/')
   await page.addStyleTag({ content: 'html { font-size: 24px }' })
   await page.getByRole('tab', { name: 'Metronome' }).click()
@@ -217,7 +218,7 @@ for (const { layout, width, height } of [
           : getUserMedia.call(this, constraints)
       }
     })
-    await page.setViewportSize({ width, height })
+    await resizeTo(page, { width, height })
     await page.goto('/')
     const start = page.getByRole('button', { name: 'Start microphone' })
     const retry = page.getByRole('button', { name: 'Retry' })
@@ -240,7 +241,7 @@ for (const { layout, width, height } of [
 // A page that changes height while scrolled makes the browser correct the scroll position,
 // which jolts the sticky header.
 test('the Note Detector keeps its size when a note is heard', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+  await resizeTo(page, { width: 320, height: 568 })
   await page.goto('/')
   await page.getByRole('tab', { name: 'Notes' }).click()
   await expect(page.getByText('Awaiting signal')).toBeVisible()
@@ -263,7 +264,7 @@ interface HeaderLayout {
 
 // One round trip per width: pitch detection keeps the page busy while the microphone runs.
 async function headerAt(page: Page, width: number): Promise<HeaderLayout> {
-  await page.setViewportSize({ width, height: 800 })
+  await resizeTo(page, { width, height: 800 })
   return page.locator('header').evaluate((header) => {
     const boxOfEl = (el: Element): Box => {
       const { x, y, width, height } = el.getBoundingClientRect()
@@ -335,7 +336,7 @@ test('a played string is spoken once it settles, on both reading tabs', async ({
 for (const theme of ['light', 'dark'] as const) {
   test(`no axe violations with everything running in the ${theme} theme`, async ({ page }) => {
     await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
-    await page.setViewportSize({ width: PHONES[0].width, height: PHONES[0].height })
+    await resizeTo(page, { width: PHONES[0].width, height: PHONES[0].height })
     await page.goto('/')
     await page.getByRole('tab', { name: 'Metronome' }).click()
     await page.getByRole('button', { name: 'Start metronome' }).click()

@@ -3,6 +3,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 import { axeSource } from './support/axe-source.mjs'
 import { microphoneHearing } from './support/microphone'
 import { stretchFont } from './support/wide-font'
+import { resizeTo } from './support/viewport'
 
 interface AxeWindow {
   readonly axe: {
@@ -108,7 +109,7 @@ for (const { font, isWide } of [
   test(`every picker name shows whole beside Start at 320px in ${font}`, async ({ page }) => {
     // The tabs animate their widths, so a box measured mid-way would not be the final one.
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.setViewportSize({ width: 320, height: 454 })
+    await resizeTo(page, { width: 320, height: 454 })
     await page.goto('/')
     if (isWide) await stretchFont(page, WIDE_FONT_PX)
     const start = page.getByRole('button', { name: 'Start microphone' })
@@ -126,7 +127,7 @@ for (const { font, isWide } of [
 }
 
 test('large text moves Start below the picker instead of cutting off a name', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 664 })
+  await resizeTo(page, { width: 390, height: 664 })
   await page.goto('/')
   await page.addStyleTag({ content: 'html { font-size: 24px }' })
   for (const name of PICKER_NAMES) {
@@ -162,7 +163,7 @@ for (const [width, height] of [
     `the open picker stays on screen at ${width}x${height}`,
     { tag: '@devtools' },
     async ({ page }) => {
-      await page.setViewportSize({ width, height })
+      await resizeTo(page, { width, height })
       await page.goto('/')
       await picker(page).click()
       const box = (await page.getByRole('listbox').boundingBox())!
