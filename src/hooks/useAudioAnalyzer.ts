@@ -103,7 +103,12 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
       rafRef.current = requestAnimationFrame(loop)
 
       // Last, because it may never settle, and by now Stop is on screen.
-      if (context.state !== 'running') await context.resume()
+      // The loop asks too, so a failure here no longer matters once the audio is running.
+      if (context.state !== 'running') {
+        await context.resume().catch((err: unknown) => {
+          if (context.state !== 'running') throw err
+        })
+      }
     } catch (err) {
       if (attemptRef.current !== attempt) return
       stop()
