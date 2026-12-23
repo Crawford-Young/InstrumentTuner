@@ -12,3 +12,4 @@ export {
 export { Alert, AlertDescription, AlertTitle } from '@crawfordyoung/ui'
 export { RouteErrorFallback } from '@crawfordyoung/ui'
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@crawfordyoung/ui'
+export { ThemeToggle } from '@crawfordyoung/ui'
