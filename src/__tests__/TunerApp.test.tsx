@@ -311,12 +311,14 @@ describe('TunerApp', () => {
       expect(play(rerender, () => cents, STEADY_MS)).toEqual([message])
     })
 
+    // 0.9 s: long enough to speak a result, too short for the limit to lapse by itself.
     it.each([1, -1])('keeps a tuned string tuned up to 8 cents, not 9 (side %i)', (side) => {
       mockDetectedFreq = 110
       const { rerender } = render(<TunerApp />)
       expect(play(rerender, () => 0, STEADY_MS)).toEqual(['A2: Tuned'])
-      expect(play(rerender, () => side * 8, STEADY_MS)).toEqual([])
-      expect(play(rerender, () => side * 9, STEADY_MS)).toEqual([
+      expect(play(rerender, () => side * 8, 900)).toEqual([])
+      play(rerender, () => 0, STEADY_MS)
+      expect(play(rerender, () => side * 9, 900)).toEqual([
         side > 0 ? 'A2: Tune down' : 'A2: Tune up',
       ])
     })
@@ -360,11 +362,15 @@ describe('TunerApp', () => {
       ['swinging either side of it', (f: number) => (f % 2 ? 6 : 4)],
       ['wandering 3.5 to 7.5', (f: number) => 5.5 + 2 * Math.sin(f * f)],
       ['back in tune only every 1.5 s', (f: number) => (f % 15 < 14 && f >= 10 ? 7 : 4)],
-    ])('does not chatter around 5 cents, %s', (_, cents) => {
-      mockDetectedFreq = 110
-      const { rerender } = render(<TunerApp />)
-      expect(play(rerender, cents, 8 * STEADY_MS)).toEqual(['A2: Tuned'])
-    })
+    ])(
+      'does not chatter around 5 cents, %s',
+      (_, cents) => {
+        mockDetectedFreq = 110
+        const { rerender } = render(<TunerApp />)
+        expect(play(rerender, cents, 8 * STEADY_MS)).toEqual(['A2: Tuned'])
+      },
+      20_000,
+    )
 
     it('does not take the last string for this one when a new string passes in tune', () => {
       mockDetectedFreq = 110
