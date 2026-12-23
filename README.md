@@ -11,6 +11,8 @@ The app is a four-tab single page: `src/app/page.tsx` is a server wrapper that r
 - **Metronome** — BPM display, slider (40–240), tap tempo, selectable time signature (2/4, 3/4, 4/4), and a visual beat indicator.
 - **Duel** — local hot-seat PvP tempo game. Two players take turns matching or guessing a target tempo (tap or guess mode); a scoring engine awards damage with a streak multiplier, and a health-bar match runs to victory.
 
+Each tab has its own URL (`/#note-detector`, `/#metronome`, `/#duel`; plain `/` is the Tuner), kept by `src/hooks/useHashTab.ts`, so links can open a tool directly.
+
 Mic-based modes require microphone permission.
 
 Alongside the tool, `/guides` (adsense-w2) hosts eight written guides — tuning technique, alternate tunings, and rhythm practice — linked from the site header.

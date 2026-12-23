@@ -52,6 +52,8 @@ Object.defineProperty(global.navigator, 'mediaDevices', {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // The selected tab lives in the URL, which would otherwise carry into the next test.
+  window.history.replaceState(null, '', '/')
   mockGetFloatTimeDomainData.mockImplementation((array: Float32Array) => array.fill(0))
   ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValue(
     mockMediaStream,

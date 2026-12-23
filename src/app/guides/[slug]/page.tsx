@@ -62,6 +62,9 @@ const ARTICLE_PROSE_CLASSES =
   '[&_table]:mt-4 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:text-sm [&_table]:text-muted-foreground ' +
   '[&_th]:border-b [&_th]:border-border [&_th]:pb-2 [&_th]:text-left [&_th]:text-foreground ' +
   '[&_td]:border-b [&_td]:border-border/40 [&_td]:py-2 ' +
+  // Space between columns only, so the first stays flush with the text. The smaller text
+  // lets the four-column tables fit a 320px screen with that space.
+  '[&_th]:pr-3 [&_td]:pr-3 sm:[&_th]:pr-8 sm:[&_td]:pr-8 [&_th:last-child]:pr-0 [&_td:last-child]:pr-0 max-[360px]:[&_table]:text-xs ' +
   '[&_a]:rounded-sm [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:focus-visible:outline-none [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-ring'
 
 export default async function GuidePage({ params }: GuidePageProps) {
