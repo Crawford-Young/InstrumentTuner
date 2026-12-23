@@ -107,7 +107,7 @@ for (const theme of THEMES) {
   }) => {
     await page.addInitScript((t) => {
       localStorage.setItem('theme', t)
-      navigator.mediaDevices.getUserMedia = () =>
+      MediaDevices.prototype.getUserMedia = () =>
         Promise.reject(new DOMException('denied', 'NotAllowedError'))
     }, theme)
     await page.goto('/')

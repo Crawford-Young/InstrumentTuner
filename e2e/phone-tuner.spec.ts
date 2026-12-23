@@ -80,7 +80,7 @@ test('a denied microphone explains itself above the fold without moving Start', 
   page,
 }) => {
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () =>
+    MediaDevices.prototype.getUserMedia = () =>
       Promise.reject(new DOMException('denied', 'NotAllowedError'))
   })
   const { width, visible } = PHONES[0]
@@ -209,13 +209,13 @@ for (const { layout, width, height } of [
   test(`Retry hands keyboard focus to the microphone button (${layout})`, async ({ page }) => {
     // Refuses the first two requests, then lets the fake microphone through.
     await page.addInitScript(() => {
-      const devices = navigator.mediaDevices
-      const real = devices.getUserMedia.bind(devices)
+      const { getUserMedia } = MediaDevices.prototype
       let refusals = 2
-      devices.getUserMedia = (constraints) =>
-        refusals-- > 0
+      MediaDevices.prototype.getUserMedia = function (constraints) {
+        return refusals-- > 0
           ? Promise.reject(new DOMException('denied', 'NotAllowedError'))
-          : real(constraints)
+          : getUserMedia.call(this, constraints)
+      }
     })
     await page.setViewportSize({ width, height })
     await page.goto('/')

@@ -47,9 +47,9 @@ async function watchAudio(page: Page, audioTaken: boolean): Promise<void> {
       }
     }
 
-    const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
-    navigator.mediaDevices.getUserMedia = async (constraints) => {
-      const stream = await getUserMedia(constraints)
+    const { getUserMedia } = MediaDevices.prototype
+    MediaDevices.prototype.getUserMedia = async function (constraints) {
+      const stream = await getUserMedia.call(this, constraints)
       window.openedTrack = stream.getTracks()[0]
       return stream
     }
