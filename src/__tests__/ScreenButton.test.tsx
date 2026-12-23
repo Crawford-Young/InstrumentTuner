@@ -39,6 +39,14 @@ describe('ScreenButton', () => {
     expect(onClick).toHaveBeenCalledOnce()
   })
 
+  it('hands over the event, which says when the press was made', () => {
+    const { onClick, button } = renderButton()
+    pressAt(button, SCREEN_SHOWN_AT_MS + 700)
+    expect(onClick).toHaveBeenCalledWith(
+      expect.objectContaining({ timeStamp: SCREEN_SHOWN_AT_MS + 700 }),
+    )
+  })
+
   it('does not look or sound unavailable during the pause', () => {
     const { button } = renderButton()
     expect(button).toBeEnabled()

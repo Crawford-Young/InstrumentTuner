@@ -8,12 +8,13 @@ import { Button, type ButtonProps } from '@/lib/ui'
 const NEW_SCREEN_PAUSE_MS = 600
 
 export interface ScreenButtonProps extends Omit<ButtonProps, 'onClick' | 'onMouseDown'> {
-  readonly onClick: () => void
+  readonly onClick: (event: MouseEvent) => void
 }
 
 /**
  * A button that ignores presses until its screen has been up for a moment. Each Duel screen has
- * one where the last screen had its own, so a press too many there would skip the new screen.
+ * one where the last screen had its own, so a press too many there would skip the new screen, or
+ * count as the first tap of a tempo.
  * It is not `disabled` meanwhile: that would flicker, and be read out as "unavailable".
  */
 export function ScreenButton({ onClick, ...props }: ScreenButtonProps): ReactElement {
@@ -35,7 +36,7 @@ export function ScreenButton({ onClick, ...props }: ScreenButtonProps): ReactEle
         if (isTooSoon(event)) event.preventDefault()
       }}
       onClick={(event) => {
-        if (!isTooSoon(event)) onClick()
+        if (!isTooSoon(event)) onClick(event)
       }}
     />
   )

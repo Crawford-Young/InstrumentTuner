@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, type ReactElement } from 'react'
-import { Button } from '@/lib/ui'
 import { useTapTempo, type TapTempo, type UseTapTempoOptions } from '@/hooks/useTapTempo'
 import { useTempoPlayback, type TempoPlayback } from '@/hooks/useTempoPlayback'
 import {
@@ -88,14 +87,13 @@ export function DuelTurn({
         <p className="font-mono text-xs text-muted-foreground">
           {tapTempo.tapCount}/{REQUIRED_TAPS} taps
         </p>
-        {/* Not a ScreenButton: a tap of the tempo counts however soon it comes. */}
-        <Button
+        <ScreenButton
           size="lg"
           onClick={tapTempo.tap}
           className="h-28 w-28 rounded-full font-mono text-sm tracking-widest uppercase"
         >
           Tap
-        </Button>
+        </ScreenButton>
       </div>
     )
   }
