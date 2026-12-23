@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type RefObject } from 'react'
+import { focusInView } from '@/lib/focus-in-view'
 
 /**
  * Moves focus to the heading of a new screen, which also announces it. Changing screen unmounts
@@ -15,7 +16,7 @@ export function useScreenFocus(screen: string | boolean): RefObject<HTMLDivEleme
     if (shownRef.current === screen) return
     shownRef.current = screen
     // Each screen has exactly one.
-    containerRef.current?.querySelectorAll('h1').forEach((heading) => heading.focus())
+    containerRef.current?.querySelectorAll('h1').forEach(focusInView)
   }, [screen])
 
   return containerRef

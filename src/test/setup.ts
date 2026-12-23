@@ -53,6 +53,9 @@ vi.stubGlobal(
 )
 vi.stubGlobal('cancelAnimationFrame', vi.fn())
 
+// jsdom has no layout, so it doesn't implement this.
+Element.prototype.scrollIntoView = vi.fn()
+
 Object.defineProperty(global.navigator, 'mediaDevices', {
   value: { getUserMedia: vi.fn().mockResolvedValue(mockMediaStream) },
   writable: true,
