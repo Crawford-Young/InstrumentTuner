@@ -1,0 +1,19 @@
+name: Browser probe
+on:
+  push:
+    branches: [claude/webkit-scroll-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install webkit --with-deps
+      - run: pnpm exec playwright test --config=playwright.offline.config.ts probe --project=webkit --workers=2 --trace off --reporter=list
