@@ -50,7 +50,7 @@ export function DuelVictory({
         </p>
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap justify-center gap-3">
         <Button
           size="lg"
           onClick={onRematch}

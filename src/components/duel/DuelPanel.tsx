@@ -12,9 +12,11 @@ import { useScreenFocus } from './useScreenFocus'
 
 export interface DuelPanelProps {
   readonly match: DuelMatch
+  /** Called when a player listens to the target: anything else making a sound should stop. */
+  readonly onListen: () => void
 }
 
-export function DuelPanel({ match }: DuelPanelProps): ReactElement {
+export function DuelPanel({ match, onListen }: DuelPanelProps): ReactElement {
   const { state, startMatch, submit, nextRound, rematch, resetToSetup } = match
   const screenRef = useScreenFocus(state.phase)
 
@@ -32,7 +34,10 @@ export function DuelPanel({ match }: DuelPanelProps): ReactElement {
     guess: state.guess,
     listensLeft: state.listensLeft,
     onGuess: match.setGuess,
-    onListen: match.spendListen,
+    onListen: () => {
+      onListen()
+      match.spendListen()
+    },
     onSubmit: submit,
   }
 

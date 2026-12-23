@@ -5,7 +5,7 @@ import { useDuelMatch } from '@/hooks/useDuelMatch'
 
 /** DuelPanel with the match its app shell owns. */
 export function PanelWithMatch(): ReactElement {
-  return <DuelPanel match={useDuelMatch()} />
+  return <DuelPanel match={useDuelMatch()} onListen={() => {}} />
 }
 
 type TurnWithMatchProps = Pick<DuelTurnProps, 'player' | 'mode' | 'target' | 'onSubmit'> &

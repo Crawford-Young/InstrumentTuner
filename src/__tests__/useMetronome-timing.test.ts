@@ -200,6 +200,18 @@ describe('in a hidden tab, with timers held to one per second', () => {
     expectOnTime(heard())
   })
 
+  // A busy page runs its once-a-second timer late, so the gap grows to almost two seconds.
+  it('loses nothing when a timer held to one per second also runs late', () => {
+    startAt(240)
+    advance(1130)
+    hidePage()
+    advance(3000)
+    freeze(850)
+    advance(1000)
+    expect(heard()).toHaveLength(24)
+    expectOnTime(heard())
+  })
+
   it('stops listening once unmounted', () => {
     const added = vi.spyOn(document, 'addEventListener')
     const removed = vi.spyOn(document, 'removeEventListener')
@@ -483,6 +495,17 @@ describe('one scheduler', () => {
   it('lights nothing once stopped, not even for a click too close to cancel', () => {
     const metronome = startAt(120)
     advance(1498)
+    act(() => metronome.current.stop())
+    advance(100)
+    expect(metronome.current.currentBeat).toBe(0)
+  })
+
+  it('lights nothing once stopped, not even for a beat from before a freeze', () => {
+    const metronome = startAt(120)
+    advance(1450)
+    freeze(1000)
+    // The browser can deliver both clicks before the overdue timers.
+    act(() => metronome.current.setBpm(120))
     act(() => metronome.current.stop())
     advance(100)
     expect(metronome.current.currentBeat).toBe(0)

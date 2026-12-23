@@ -1,10 +1,26 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
 declare global {
   interface Window {
     clicksScheduled: number
     clicksCancelled: number
   }
+}
+
+async function countClicks(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.clicksScheduled = 0
+    window.clicksCancelled = 0
+    const { start, stop } = OscillatorNode.prototype
+    OscillatorNode.prototype.start = function (when?: number) {
+      window.clicksScheduled++
+      start.call(this, when)
+    }
+    OscillatorNode.prototype.stop = function (when?: number) {
+      if (when === undefined) window.clicksCancelled++
+      stop.call(this, when)
+    }
+  })
 }
 
 test('tap duel runs from setup into a turn', async ({ page }) => {
@@ -55,19 +71,7 @@ const CLICKS_PER_LISTEN = 8
 test('leaving mid-turn stops the clicks, keeps the match and does not refund the listen', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    window.clicksScheduled = 0
-    window.clicksCancelled = 0
-    const { start, stop } = OscillatorNode.prototype
-    OscillatorNode.prototype.start = function (when?: number) {
-      window.clicksScheduled++
-      start.call(this, when)
-    }
-    OscillatorNode.prototype.stop = function (when?: number) {
-      if (when === undefined) window.clicksCancelled++
-      stop.call(this, when)
-    }
-  })
+  await countClicks(page)
   await page.goto('/')
   await page.getByRole('tab', { name: 'Duel' }).click()
   await page.getByRole('button', { name: /guess the bpm/i }).click()
@@ -87,6 +91,30 @@ test('leaving mid-turn stops the clicks, keeps the match and does not refund the
   await expect(page.getByRole('button', { name: 'Listen (1 left)' })).toBeEnabled()
   // Coming back does not restart them.
   expect(await page.evaluate(() => window.clicksScheduled)).toBe(CLICKS_PER_LISTEN)
+})
+
+// Three beats of the metronome at its default 120 BPM.
+const METRONOME_BEATS_MS = 1500
+
+test('Listen stops a running metronome; the screens before it do not', async ({ page }) => {
+  await countClicks(page)
+  await page.goto('/')
+  await page.getByRole('tab', { name: 'Metronome' }).click()
+  await page.getByRole('button', { name: 'Start metronome' }).click()
+  await page.getByRole('tab', { name: 'Duel' }).click()
+  await page.getByRole('button', { name: /guess the bpm/i }).click()
+  await page.getByRole('button', { name: /start match/i }).click()
+  await page.getByRole('button', { name: /ready/i }).click()
+  const scheduled = () => page.evaluate(() => window.clicksScheduled)
+  const beforeListen = await scheduled()
+  await expect.poll(scheduled).toBeGreaterThan(beforeListen)
+
+  await page.getByRole('button', { name: /listen/i }).click()
+  await expect(page.getByRole('button', { name: /^Metronome at/ })).toHaveCount(0)
+  // The eight beats of the listen are already scheduled; any more would be the metronome's.
+  const afterListen = await scheduled()
+  await page.waitForTimeout(METRONOME_BEATS_MS)
+  expect(await scheduled()).toBe(afterListen)
 })
 
 test('the mode hints fit their buttons at 320 px', async ({ page }) => {
