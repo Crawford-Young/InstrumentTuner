@@ -123,6 +123,7 @@ jobs:
   e2e-offline:
     name: E2E (offline)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: [lint-and-typecheck, test]
     steps:
       - uses: actions/checkout@v7
