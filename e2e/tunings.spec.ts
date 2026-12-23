@@ -43,9 +43,29 @@ test.use({
 })
 
 const picker = (page: Page): Locator => page.getByRole('combobox', { name: 'Instrument' })
+
+// Scrolling the open list adds or removes the arrow above and below it one render later, which
+// moves the options. click() scrolls and presses within milliseconds, so an arrow could move the
+// option between press and release, and Radix picks on release. A person presses what they see.
+async function waitForListArrows(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('[data-radix-select-viewport]')!
+    const { scrollTop, scrollHeight, clientHeight } = viewport
+    const hasArrow = (end: Element | null | undefined) => end?.ariaHidden === 'true'
+    return (
+      hasArrow(viewport.parentElement?.firstElementChild) === scrollTop > 0 &&
+      hasArrow(viewport.nextElementSibling) === Math.ceil(scrollTop) < scrollHeight - clientHeight
+    )
+  })
+}
+
 async function pick(page: Page, name: string): Promise<void> {
   await picker(page).click()
-  await page.getByRole('option', { name, exact: true }).click()
+  const option = page.getByRole('option', { name, exact: true })
+  // Scrolls to the option, so that the click does not have to.
+  await option.hover()
+  await waitForListArrows(page)
+  await option.click()
   await expect(picker(page)).toHaveText(name)
 }
 

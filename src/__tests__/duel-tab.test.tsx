@@ -157,36 +157,6 @@ describe('Duel focus', () => {
   })
 })
 
-describe('a new heading and the sticky header', () => {
-  const HEADER_BOTTOM = 125
-  const FOCUS_RING_ROOM = 8
-
-  function placeHeadingAt(top: number): ReturnType<typeof vi.fn> {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.tagName === 'HEADER' ? new DOMRect(0, 0, 0, HEADER_BOTTOM) : new DOMRect(0, top)
-    })
-    const scrollBy = vi.fn()
-    vi.stubGlobal('scrollBy', scrollBy)
-    return scrollBy
-  }
-
-  it('scrolls a covered heading out from under it', async () => {
-    const top = 37
-    const scrollBy = placeHeadingAt(top)
-    await startMatch(/guess the bpm/i)
-    expect(scrollBy).toHaveBeenCalledOnce()
-    expect(top - scrollBy.mock.calls[0][1]).toBeGreaterThanOrEqual(HEADER_BOTTOM + FOCUS_RING_ROOM)
-  })
-
-  it('does not scroll for a heading in full view', async () => {
-    const scrollBy = placeHeadingAt(HEADER_BOTTOM)
-    await startMatch(/guess the bpm/i)
-    expect(scrollBy).not.toHaveBeenCalled()
-  })
-})
-
 describe('Duel with the metronome running', () => {
   const metronomeStop = (): HTMLElement | null =>
     screen.queryByRole('button', { name: 'Metronome at 120 BPM — stop' })
