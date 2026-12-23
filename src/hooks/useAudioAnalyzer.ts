@@ -1,40 +1,65 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { samplesNeeded } from '@/lib/pitch'
 
 export type AudioAnalyzerError = 'denied' | 'no-input' | 'busy' | 'unsupported' | 'suspended' | null
 
 export interface AudioAnalyzerState {
-  readonly frequencyData: Float32Array | null
   readonly timeDomainData: Float32Array | null
+  readonly sampleRate: number | null
   readonly isRunning: boolean
   readonly error: AudioAnalyzerError
   readonly start: () => Promise<void>
   readonly stop: () => void
 }
 
-const FFT_SIZE = 8192
+const MAX_FFT_SIZE = 32768 // Web Audio's upper limit for AnalyserNode.fftSize
+// Just under two 60 Hz frames, so common refresh rates all land on 25-30 samples a second.
+const MIN_SAMPLE_INTERVAL_MS = 30
+
+// Turns down 50 and 60 Hz mains hum, which otherwise makes notes read low. A notch at each
+// is worse: with the fundamental gone, the hum's harmonics (100-180 Hz) mislead the detector.
+const HUM_CUTOFF_HZ = 80
+const HUM_FILTER_Q_DB = -3 // no resonance at the cutoff
+
+function fftSizeFor(sampleRate: number): number {
+  return Math.min(MAX_FFT_SIZE, 2 ** Math.ceil(Math.log2(samplesNeeded(sampleRate))))
+}
 
 export function useAudioAnalyzer(): AudioAnalyzerState {
   const [isRunning, setIsRunning] = useState(false)
   const [error, setError] = useState<AudioAnalyzerError>(null)
-  const [frequencyData, setFrequencyData] = useState<Float32Array | null>(null)
   const [timeDomainData, setTimeDomainData] = useState<Float32Array | null>(null)
+  const [sampleRate, setSampleRate] = useState<number | null>(null)
 
+  // Identifies the start() that owns the microphone; null when stopped. Set before the
+  // permission prompt, so a second start() is ignored and a stop() can disown the first.
+  const attemptRef = useRef<symbol | null>(null)
   const contextRef = useRef<AudioContext | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef<number | null>(null)
-  const freqArrayRef = useRef<Float32Array<ArrayBuffer> | null>(null)
-  const timeArrayRef = useRef<Float32Array<ArrayBuffer> | null>(null)
+  const lastSampleTimeRef = useRef(-Infinity)
 
-  const loop = useCallback(function loop(): void {
-    if (!analyserRef.current || !freqArrayRef.current || !timeArrayRef.current) return
-    analyserRef.current.getFloatFrequencyData(freqArrayRef.current)
-    analyserRef.current.getFloatTimeDomainData(timeArrayRef.current)
-    setFrequencyData(new Float32Array(freqArrayRef.current))
-    setTimeDomainData(new Float32Array(timeArrayRef.current))
+  const loop = useCallback(function loop(now: number): void {
+    const analyser = analyserRef.current
+    if (!analyser) return
     rafRef.current = requestAnimationFrame(loop)
+    if (now - lastSampleTimeRef.current < MIN_SAMPLE_INTERVAL_MS) return
+    lastSampleTimeRef.current = now
+    const samples = new Float32Array(analyser.fftSize)
+    analyser.getFloatTimeDomainData(samples)
+    setTimeDomainData(samples)
+  }, [])
+
+  const release = useCallback(() => {
+    attemptRef.current = null
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    contextRef.current?.close()
+    contextRef.current = null
+    analyserRef.current = null
+    streamRef.current = null
   }, [])
 
   const stop = useCallback(() => {
@@ -42,53 +67,70 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
       cancelAnimationFrame(rafRef.current)
       rafRef.current = null
     }
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    contextRef.current?.close()
-    contextRef.current = null
-    analyserRef.current = null
-    streamRef.current = null
+    release()
     setIsRunning(false)
-    setFrequencyData(null)
     setTimeDomainData(null)
-  }, [])
+    setSampleRate(null)
+  }, [release])
 
   const start = useCallback(async () => {
-    if (contextRef.current !== null) return
+    // resume() may never settle; pressing Start again then has to begin afresh.
+    if (contextRef.current && contextRef.current.state !== 'running') stop()
+    if (attemptRef.current !== null) return
     setError(null)
     if (!navigator.mediaDevices?.getUserMedia) {
       setError('unsupported')
       return
     }
+    const attempt = Symbol('microphone')
+    attemptRef.current = attempt
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
         video: false,
       })
+      if (attemptRef.current !== attempt) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
       streamRef.current = stream
+      // Unplugged or permission withdrawn. Our own track.stop() doesn't fire this.
+      stream.getTracks().forEach((t) =>
+        t.addEventListener('ended', () => {
+          stop()
+          setError('no-input')
+        }),
+      )
 
-      const context = new AudioContext({ sampleRate: 44100 })
+      // The device's own rate: older Firefox can't connect a microphone to a context at another.
+      const context = new AudioContext()
       contextRef.current = context
 
-      if (context.state === 'suspended') {
+      // 'suspended', or 'interrupted' on iOS after a phone call.
+      if (context.state !== 'running') {
         await context.resume()
+        if (attemptRef.current !== attempt) return
       }
 
       const analyser = context.createAnalyser()
-      analyser.fftSize = FFT_SIZE
+      analyser.fftSize = fftSizeFor(context.sampleRate)
       analyserRef.current = analyser
 
       const source = context.createMediaStreamSource(stream)
-      source.connect(analyser)
+      const humFilter = context.createBiquadFilter()
+      humFilter.type = 'highpass'
+      humFilter.frequency.value = HUM_CUTOFF_HZ
+      humFilter.Q.value = HUM_FILTER_Q_DB
+      source.connect(humFilter)
+      humFilter.connect(analyser)
 
-      freqArrayRef.current = new Float32Array(analyser.frequencyBinCount)
-      timeArrayRef.current = new Float32Array(analyser.fftSize)
+      lastSampleTimeRef.current = -Infinity
+      setSampleRate(context.sampleRate)
       setIsRunning(true)
       rafRef.current = requestAnimationFrame(loop)
     } catch (err) {
-      contextRef.current?.close()
-      contextRef.current = null
-      streamRef.current?.getTracks().forEach((t) => t.stop())
-      streamRef.current = null
+      if (attemptRef.current !== attempt) return
+      release()
       const name = err instanceof DOMException ? err.name : ''
       if (name === 'NotAllowedError' || name === 'SecurityError') {
         setError('denied')
@@ -100,7 +142,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
         setError('suspended')
       }
     }
-  }, [loop])
+  }, [loop, release, stop])
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -109,7 +151,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
           cancelAnimationFrame(rafRef.current)
           rafRef.current = null
         }
-      } else if (isRunning) {
+      } else if (isRunning && rafRef.current === null) {
         rafRef.current = requestAnimationFrame(loop)
       }
     }
@@ -119,5 +161,5 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
 
   useEffect(() => () => stop(), [stop])
 
-  return { frequencyData, timeDomainData, isRunning, error, start, stop }
+  return { timeDomainData, sampleRate, isRunning, error, start, stop }
 }

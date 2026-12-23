@@ -29,6 +29,14 @@ for (const guide of GUIDES) {
   })
 }
 
+// Tailwind's reset removes list markers, so a list type the article styles miss loses its numbers.
+test('numbered steps in a guide show their numbers', async ({ page }) => {
+  await page.goto(guidePath('drop-d-tuning'))
+  const steps = page.locator('article ol').first()
+  await expect(steps.locator('> li').first()).toBeVisible()
+  await expect(steps).toHaveCSS('list-style-type', 'decimal')
+})
+
 test('sitemap.xml lists the guides hub and every guide route', async ({ request }) => {
   const response = await request.get('/sitemap.xml')
   const body = await response.text()

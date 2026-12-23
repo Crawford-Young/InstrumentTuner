@@ -49,6 +49,11 @@ export function centsToAngle(cents: number): number {
   return START_ANGLE_DEG + ratio * (END_ANGLE_DEG - START_ANGLE_DEG)
 }
 
+/** Whole cents, as shown on screen; never -0. */
+export function roundCents(cents: number | null): number | null {
+  return cents === null ? null : Math.round(cents) || 0
+}
+
 export function TunerGauge({ cents }: TunerGaugeProps) {
   const needleAngle = useMemo(
     () => (cents === null ? (START_ANGLE_DEG + END_ANGLE_DEG) / 2 : centsToAngle(cents)),
@@ -58,19 +63,21 @@ export function TunerGauge({ cents }: TunerGaugeProps) {
   const greenStartAngle = centsToAngle(-GREEN_ZONE_CENTS)
   const greenEndAngle = centsToAngle(GREEN_ZONE_CENTS)
   const needleTip = polarToCartesian(CENTER_X, CENTER_Y, ARC_RADIUS - 14, needleAngle)
-  const inTune = cents !== null && Math.abs(cents) <= GREEN_ZONE_CENTS
+  const wholeCents = roundCents(cents)
+  const inTune = wholeCents !== null && Math.abs(wholeCents) <= GREEN_ZONE_CENTS
 
   return (
     <svg
       viewBox="0 0 280 175"
       aria-label={
-        cents !== null ? `Tuner gauge: ${cents.toFixed(0)} cents` : 'Tuner gauge: no signal'
+        wholeCents !== null ? `Tuner gauge: ${wholeCents} cents` : 'Tuner gauge: no signal'
       }
       role="img"
       className="w-full max-w-[260px] max-[359px]:max-w-[200px] [@media(max-height:479px)]:max-w-[180px]"
     >
       <defs>
-        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+        {/* Sized in gauge units: sized from the needle, it is 0 wide when the needle is upright. */}
+        <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="280" height="175">
           <feGaussianBlur stdDeviation="3" result="blur" />
           <feMerge>
             <feMergeNode in="blur" />

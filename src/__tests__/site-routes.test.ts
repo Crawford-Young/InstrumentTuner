@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs'
+import { join, posix, sep } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { SITE_URL, siteRoutes, buildSitemap } from '@/lib/site-routes'
 import { GUIDES, guidePath } from '@/lib/guides'
@@ -15,6 +17,18 @@ describe('site-routes', () => {
     for (const guide of GUIDES) {
       expect(routes).toContain(guidePath(guide.slug))
     }
+  })
+
+  // A page missing from siteRoutes() would be left out of the sitemap and the share-image checks.
+  it('lists exactly the pages under src/app', () => {
+    const pages = readdirSync(join(process.cwd(), 'src/app'), { recursive: true, encoding: 'utf8' })
+      .map((file) => `/${file.replaceAll(sep, '/')}`)
+      .filter((file) => posix.basename(file) === 'page.tsx')
+      .map((file) => posix.dirname(file))
+    const routes = pages.flatMap((page) =>
+      page === '/guides/[slug]' ? GUIDES.map((guide) => guidePath(guide.slug)) : page,
+    )
+    expect(routes.sort()).toEqual([...siteRoutes()].sort())
   })
 
   it('builds absolute urls with no trailing slash on the root', () => {

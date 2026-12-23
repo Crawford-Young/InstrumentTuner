@@ -105,8 +105,10 @@ for (const route of siteRoutes()) {
     baseURL,
   }) => {
     const response = await request.get(route)
+    expect(response.status()).toBe(200)
     const html = await response.text()
-    // `next dev` points social images at itself; a build uses metadataBase.
+    // `next dev` points social images at itself, and a Vercel preview build at its own
+    // deployment. Every other build uses metadataBase.
     const isDev = response.headers()['content-security-policy-report-only'].includes('unsafe-eval')
     const origin = isDev ? new URL(baseURL!).origin : SITE_URL
 
@@ -144,32 +146,41 @@ test('the web manifest is linked and every icon it lists is served', async ({ pa
   }
 })
 
+// The circle's radius as a share of the icon's width.
+const SAFE_ZONE_RADIUS = 0.4
+const RGBA_CHANNELS = 4
+
 // Android may crop a maskable icon to a circle of 80% of its width: everything
 // outside that circle must be plain background.
 test('the maskable icon keeps its artwork inside the safe zone', async ({ page }) => {
   await page.goto('/privacy')
-  const strayPixels = await page.evaluate(async () => {
-    const manifest = await (await fetch('/manifest.webmanifest')).json()
-    const icon = manifest.icons.find((entry: { purpose?: string }) => entry.purpose === 'maskable')
-    const image = new Image()
-    image.src = icon.src
-    await image.decode()
-    const { width } = image
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = width
-    const context = canvas.getContext('2d')!
-    context.drawImage(image, 0, 0)
-    const { data } = context.getImageData(0, 0, width, width)
-    const background = data.slice(0, 3)
-    let stray = 0
-    for (let y = 0; y < width; y++) {
-      for (let x = 0; x < width; x++) {
-        if (Math.hypot(x + 0.5 - width / 2, y + 0.5 - width / 2) <= width * 0.4) continue
-        const at = (y * width + x) * 4
-        if (background.some((channel, i) => data[at + i] !== channel)) stray++
+  const strayPixels = await page.evaluate(
+    async ([safeRadius, channels]) => {
+      const manifest = await (await fetch('/manifest.webmanifest')).json()
+      const icon = manifest.icons.find(
+        (entry: { purpose?: string }) => entry.purpose === 'maskable',
+      )
+      const image = new Image()
+      image.src = icon.src
+      await image.decode()
+      const { width } = image
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = width
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0)
+      const { data } = context.getImageData(0, 0, width, width)
+      const background = data.slice(0, 3)
+      let stray = 0
+      for (let y = 0; y < width; y++) {
+        for (let x = 0; x < width; x++) {
+          if (Math.hypot(x + 0.5 - width / 2, y + 0.5 - width / 2) <= width * safeRadius) continue
+          const at = (y * width + x) * channels
+          if (background.some((channel, i) => data[at + i] !== channel)) stray++
+        }
       }
-    }
-    return stray
-  })
+      return stray
+    },
+    [SAFE_ZONE_RADIUS, RGBA_CHANNELS] as const,
+  )
   expect(strayPixels).toBe(0)
 })
