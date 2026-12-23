@@ -51,8 +51,8 @@ async function watchAudio(page: Page, audioTaken: boolean): Promise<void> {
       return window.audioTaken ? new Promise(() => undefined) : resume.call(this)
     }
     window.AudioContext = class extends AudioContext {
-      constructor() {
-        super()
+      constructor(options?: AudioContextOptions) {
+        super(options)
         window.openedContext = this
         if (window.audioTaken) void this.suspend()
       }

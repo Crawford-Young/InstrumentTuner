@@ -2,14 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { resumeContext } from '@/lib/audio/click'
-import { samplesNeeded } from '@/lib/pitch'
 
 export type AudioAnalyzerError = 'denied' | 'no-input' | 'busy' | 'unsupported' | 'suspended' | null
 
 export interface AudioAnalyzerState {
   /** The newest samples; null when stopped, and while the browser has the audio suspended. */
   readonly timeDomainData: Float32Array | null
-  readonly sampleRate: number | null
   /** Whether the microphone is open, even if no samples arrive. */
   readonly isRunning: boolean
   readonly error: AudioAnalyzerError
@@ -17,24 +15,12 @@ export interface AudioAnalyzerState {
   readonly stop: () => void
 }
 
-const MAX_FFT_SIZE = 32768 // Web Audio's upper limit for AnalyserNode.fftSize
-// Just under two 60 Hz frames, so common refresh rates all land on 25-30 samples a second.
-const MIN_SAMPLE_INTERVAL_MS = 30
-
-// Turns down 50 and 60 Hz mains hum, which otherwise makes notes read low. A notch at each
-// is worse: with the fundamental gone, the hum's harmonics (100-180 Hz) mislead the detector.
-const HUM_CUTOFF_HZ = 80
-const HUM_FILTER_Q_DB = -3 // no resonance at the cutoff
-
-function fftSizeFor(sampleRate: number): number {
-  return Math.min(MAX_FFT_SIZE, 2 ** Math.ceil(Math.log2(samplesNeeded(sampleRate))))
-}
+const FFT_SIZE = 8192
 
 export function useAudioAnalyzer(): AudioAnalyzerState {
   const [isRunning, setIsRunning] = useState(false)
   const [error, setError] = useState<AudioAnalyzerError>(null)
   const [timeDomainData, setTimeDomainData] = useState<Float32Array | null>(null)
-  const [sampleRate, setSampleRate] = useState<number | null>(null)
 
   // Identifies the start() that owns the microphone; null when stopped. Set before the
   // permission prompt, so a second start() is ignored and a stop() can disown the first.
@@ -43,15 +29,12 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
   const analyserRef = useRef<AnalyserNode | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef<number | null>(null)
-  const lastSampleTimeRef = useRef(-Infinity)
 
-  const loop = useCallback(function loop(now: number): void {
+  const loop = useCallback(function loop(): void {
     const context = contextRef.current
     const analyser = analyserRef.current
     if (!context || !analyser) return
     rafRef.current = requestAnimationFrame(loop)
-    if (now - lastSampleTimeRef.current < MIN_SAMPLE_INTERVAL_MS) return
-    lastSampleTimeRef.current = now
     // A phone call, Siri or another app can take the audio away, and the analyser then keeps
     // returning its last samples. Browsers don't all give it back unasked, so keep asking.
     if (context.state !== 'running') {
@@ -77,7 +60,6 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
     streamRef.current = null
     setIsRunning(false)
     setTimeDomainData(null)
-    setSampleRate(null)
   }, [])
 
   const start = useCallback(async () => {
@@ -107,24 +89,16 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
         }),
       )
 
-      // The device's own rate: older Firefox can't connect a microphone to a context at another.
-      const context = new AudioContext()
+      const context = new AudioContext({ sampleRate: 44100 })
       contextRef.current = context
 
       const analyser = context.createAnalyser()
-      analyser.fftSize = fftSizeFor(context.sampleRate)
+      analyser.fftSize = FFT_SIZE
       analyserRef.current = analyser
 
       const source = context.createMediaStreamSource(stream)
-      const humFilter = context.createBiquadFilter()
-      humFilter.type = 'highpass'
-      humFilter.frequency.value = HUM_CUTOFF_HZ
-      humFilter.Q.value = HUM_FILTER_Q_DB
-      source.connect(humFilter)
-      humFilter.connect(analyser)
+      source.connect(analyser)
 
-      lastSampleTimeRef.current = -Infinity
-      setSampleRate(context.sampleRate)
       setIsRunning(true)
       rafRef.current = requestAnimationFrame(loop)
 
@@ -163,5 +137,5 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
 
   useEffect(() => () => stop(), [stop])
 
-  return { timeDomainData, sampleRate, isRunning, error, start, stop }
+  return { timeDomainData, isRunning, error, start, stop }
 }

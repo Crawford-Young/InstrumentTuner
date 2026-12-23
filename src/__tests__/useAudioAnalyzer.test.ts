@@ -2,15 +2,12 @@ import { StrictMode } from 'react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
-import { centDeviation, detectPitchYIN } from '@/lib/pitch'
 import {
   mockAnalyserNode,
   mockAudioContext,
-  mockBiquadFilterNode,
   mockMediaStream,
   mockMediaStreamSource,
 } from '@/test/setup'
-import { HUM, PLUCK, RMS_LEVEL, highPass, makeNoise, makeTone } from '@/test/signals'
 
 interface FrameQueue {
   /** Runs every animation frame requested so far, as the browser would at `time`. */
@@ -67,13 +64,6 @@ function holdPrompt(): PendingPrompt {
   }
 }
 
-/** What reaches the analyser through the nodes that start() created and connected. */
-function analysed(heard: Float32Array): Float32Array {
-  const { frequency, Q } = mockBiquadFilterNode
-  const filterWired = mockMediaStreamSource.connect.mock.calls[0][0] === mockBiquadFilterNode
-  return filterWired ? highPass(heard, 44100, frequency.value, Q.value) : heard
-}
-
 afterEach(() => {
   vi.mocked(requestAnimationFrame).mockImplementation(() => 1)
   vi.mocked(cancelAnimationFrame).mockImplementation(() => undefined)
@@ -107,37 +97,13 @@ describe('useAudioAnalyzer', () => {
     })
   })
 
-  it("creates the AudioContext at the device's own sample rate", async () => {
+  it('creates AudioContext with 44100 sample rate', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
     await act(async () => {
       await result.current.start()
     })
-    // Forcing a rate makes older Firefox throw when the microphone runs at another one.
-    expect(AudioContext).toHaveBeenCalledWith()
+    expect(AudioContext).toHaveBeenCalledWith({ sampleRate: 44100 })
   })
-
-  it.each([44100, 48000, 96000, 192000, 384000])(
-    'at %i Hz reports the rate and hands the detector a buffer it can read',
-    async (sampleRate) => {
-      mockAudioContext.sampleRate = sampleRate
-      mockAnalyserNode.getFloatTimeDomainData.mockImplementation((array: Float32Array) => {
-        array.set(makeTone(110, array.length, sampleRate, PLUCK))
-        return array
-      })
-      const frames = queueFrames()
-      const { result } = renderHook(() => useAudioAnalyzer())
-      await act(async () => {
-        await result.current.start()
-      })
-      act(() => frames.run(0))
-      mockAudioContext.sampleRate = 44100
-
-      expect(mockAnalyserNode.fftSize).toBeLessThanOrEqual(32768)
-      expect(result.current.sampleRate).toBe(sampleRate)
-      const read = detectPitchYIN(result.current.timeDomainData!, sampleRate)
-      expect(Math.abs(centDeviation(read!, 110))).toBeLessThan(3.5)
-    },
-  )
 
   it('creates AnalyserNode and sets fftSize', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
@@ -145,47 +111,15 @@ describe('useAudioAnalyzer', () => {
       await result.current.start()
     })
     expect(mockAudioContext.createAnalyser).toHaveBeenCalled()
+    expect(mockAnalyserNode.fftSize).toBe(8192)
   })
 
-  it('puts the hum filter between the microphone and the analyser', async () => {
+  it('connects the microphone straight to the analyser, with no filter between', async () => {
     const { result } = renderHook(() => useAudioAnalyzer())
     await act(async () => {
       await result.current.start()
     })
-    expect(mockMediaStreamSource.connect.mock.calls).toEqual([[mockBiquadFilterNode]])
-    expect(mockBiquadFilterNode.connect.mock.calls).toEqual([[mockAnalyserNode]])
-    expect(mockBiquadFilterNode.type).toBe('highpass')
-  })
-
-  it.each([
-    { mains: 50, humDb: -10 },
-    { mains: 60, humDb: -12 }, // louder than this, D3 reads an octave low
-  ])('leaves a pluck readable over $mains Hz mains hum at $humDb dB', async ({ mains, humDb }) => {
-    const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => {
-      await result.current.start()
-    })
-    const samples = 16384 // the filter settles in the first half, the newest 8192 are read
-    const humLevel = 10 ** (humDb / 20)
-    const hum = makeTone(mains, samples, 44100, HUM)
-    const strings = [82.41, 110, 146.83, 196, 246.94, 261.63, 329.63, 392, 440]
-    const wrong = strings.flatMap((freq) => {
-      const heard = makeTone(freq, samples, 44100, PLUCK).map((v, i) => v + humLevel * hum[i])
-      const read = detectPitchYIN(analysed(heard), 44100)
-      return read !== null && Math.abs(centDeviation(read, freq)) < 10 ? [] : [`${freq}: ${read}`]
-    })
-    expect(wrong).toEqual([])
-  })
-
-  it('leaves a low E2 readable in noise, not filtered away with the hum', async () => {
-    const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => {
-      await result.current.start()
-    })
-    const noise = makeNoise(16384, RMS_LEVEL * 10 ** (-20 / 20), 1)
-    const heard = makeTone(82.41, 16384, 44100).map((v, i) => v + noise[i])
-    const read = detectPitchYIN(analysed(heard), 44100)
-    expect(Math.abs(centDeviation(read!, 82.41))).toBeLessThan(10)
+    expect(mockMediaStreamSource.connect.mock.calls).toEqual([[mockAnalyserNode]])
   })
 
   it('sets error to denied when getUserMedia throws NotAllowedError', async () => {
@@ -285,7 +219,6 @@ describe('useAudioAnalyzer', () => {
     })
     expect(result.current.isRunning).toBe(false)
     expect(result.current.timeDomainData).toBeNull()
-    expect(result.current.sampleRate).toBeNull()
   })
 
   it('stops all tracks on stop()', async () => {
@@ -513,23 +446,20 @@ describe('useAudioAnalyzer', () => {
 })
 
 describe('useAudioAnalyzer sampling', () => {
-  it.each([30, 60, 90, 120, 144])(
-    'samples 20-30 times a second on a %i Hz screen',
-    async (screenHz) => {
-      const frames = queueFrames()
-      const { result } = renderHook(() => useAudioAnalyzer())
-      await act(async () => {
-        await result.current.start()
-      })
-      const buffers = new Set<Float32Array>()
-      for (let frame = 0; frame < screenHz; frame++) {
-        act(() => frames.run((frame * 1000) / screenHz))
-        buffers.add(result.current.timeDomainData!)
-      }
-      expect(buffers.size).toBeGreaterThanOrEqual(20)
-      expect(buffers.size).toBeLessThanOrEqual(31)
-    },
-  )
+  it('hands over new samples on every animation frame', async () => {
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    const SCREEN_HZ = 144
+    const buffers = new Set<Float32Array>()
+    for (let frame = 0; frame < SCREEN_HZ; frame++) {
+      act(() => frames.run((frame * 1000) / SCREEN_HZ))
+      buffers.add(result.current.timeDomainData!)
+    }
+    expect(buffers.size).toBe(SCREEN_HZ)
+  })
 
   it('runs one loop, not two, when the prompt is answered while the tab is hidden', async () => {
     const setHidden = (hidden: boolean) =>

@@ -12,23 +12,12 @@ export const mockAnalyserNode = {
   connect: mockConnect,
 }
 
-// Browser defaults, so a setting the code forgets shows up in the tests.
-const BIQUAD_DEFAULTS = { type: 'lowpass' as BiquadFilterType, frequency: 350, q: 1 }
-
-export const mockBiquadFilterNode = {
-  type: BIQUAD_DEFAULTS.type,
-  frequency: { value: BIQUAD_DEFAULTS.frequency },
-  Q: { value: BIQUAD_DEFAULTS.q },
-  connect: vi.fn((destination: unknown) => destination),
-}
-
-export const mockMediaStreamSource = { connect: vi.fn((destination: unknown) => destination) }
+export const mockMediaStreamSource = { connect: vi.fn() }
 
 export const mockAudioContext = {
   state: 'running' as AudioContextState,
   sampleRate: 44100,
   createAnalyser: vi.fn(() => mockAnalyserNode),
-  createBiquadFilter: vi.fn(() => mockBiquadFilterNode),
   createMediaStreamSource: vi.fn(() => mockMediaStreamSource),
   resume: vi.fn().mockResolvedValue(undefined),
   close: vi.fn().mockResolvedValue(undefined),
@@ -60,9 +49,6 @@ Object.defineProperty(global.navigator, 'mediaDevices', {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockBiquadFilterNode.type = BIQUAD_DEFAULTS.type
-  mockBiquadFilterNode.frequency.value = BIQUAD_DEFAULTS.frequency
-  mockBiquadFilterNode.Q.value = BIQUAD_DEFAULTS.q
   mockGetFloatTimeDomainData.mockImplementation((array: Float32Array) => array.fill(0))
   ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValue(
     mockMediaStream,

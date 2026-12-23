@@ -135,11 +135,9 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   const [selectedInstrument, setSelectedInstrument] = useState<Instrument>(INSTRUMENTS[0])
   const [lockedStringIndex, setLockedStringIndex] = useState<number | null>(null)
 
-  const { timeDomainData, sampleRate, isRunning, error, start, stop } = useAudioAnalyzer()
-  const { detectedFreq, closestNote, closestPitch, centsDeviation } = usePitchDetector(
-    timeDomainData,
-    sampleRate,
-  )
+  const { timeDomainData, isRunning, error, start, stop } = useAudioAnalyzer()
+  const { detectedFreq, closestNote, closestPitch, centsDeviation } =
+    usePitchDetector(timeDomainData)
   const metronome = useMetronome()
   const duelMatch = useDuelMatch()
   const mainRef = useRef<HTMLElement>(null)
@@ -201,7 +199,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     'note-detector': spokenNote(closestNote ?? ''),
   }
 
-  // Speaks a result once it has held steady. Readings arrive about 30 times a second, so the
+  // Speaks a result once it has held steady. Readings arrive on every animation frame, so the
   // text only changes when the message does. Silence settles too: it empties the region, so a
   // replayed string is spoken again.
   const message = spokenResults[mode] ?? ''
