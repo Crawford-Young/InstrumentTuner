@@ -10,8 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit, firefox]
-        worker: [new, says-why]
+        include:
+          - { browser: webkit, worker: new }
+          - { browser: webkit, worker: all }
+          - { browser: firefox, worker: says-why }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -22,6 +24,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install ${{ matrix.browser }} --with-deps
       - uses: ./.github/actions/silent-sound-output
+      - if: matrix.worker == 'all'
+        run: cp sw-all.js public/sw.js
       - if: matrix.worker == 'says-why'
         run: node why.mjs && git diff public/sw.js
-      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} --repeat-each=6 --trace off --reporter=list
+      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} -g "cannot" --repeat-each=40 --trace off --reporter=list

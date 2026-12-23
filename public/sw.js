@@ -133,8 +133,8 @@ function named(text, pattern, base) {
   return [...new Set(ours.map(({ href }) => href))]
 }
 
-function storeFiles(cache, urls, signal) {
-  return Promise.all(
+async function storeFiles(cache, urls, signal) {
+  const files = await Promise.allSettled(
     urls.map(async (url) => {
       // The name of a file changes with its content.
       if (await cache.match(url)) return
@@ -143,6 +143,9 @@ function storeFiles(cache, urls, signal) {
       await cache.put(url, file)
     }),
   )
+  // Only now, because the lock must not be let go while some are still being stored.
+  const failed = files.find(({ status }) => status === 'rejected')
+  if (failed) throw failed.reason
 }
 
 function requireUsable(response) {
