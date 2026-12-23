@@ -115,8 +115,30 @@ for (const theme of THEMES) {
 
       const fills = page.getByRole('progressbar').locator('> *')
       await expect(fills).toHaveCount(2)
-      const ratios = await fills.evaluateAll(measureContrast, 'backgroundColor' as const)
-      for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_GRAPHICS)
+      if (forcedColors === 'none') {
+        const ratios = await fills.evaluateAll(measureContrast, 'backgroundColor' as const)
+        for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_GRAPHICS)
+        return
+      }
+      // The palette is then the visitor's own (Firefox's default Highlight on Canvas is only
+      // 2.94:1), so what counts is that the fill and the track are that contrasting pair.
+      const painted = await fills.evaluateAll((els) => {
+        const probe = document.body.appendChild(document.createElement('div'))
+        probe.style.setProperty('forced-color-adjust', 'none')
+        const system = (name: string): string => {
+          probe.style.backgroundColor = name
+          return getComputedStyle(probe).backgroundColor
+        }
+        const [highlight, canvas] = [system('Highlight'), system('Canvas')]
+        return els.map((fill) => ({
+          pairDiffers: highlight !== canvas,
+          fillIsHighlight: getComputedStyle(fill).backgroundColor === highlight,
+          trackIsCanvas: getComputedStyle(fill.parentElement!).backgroundColor === canvas,
+        }))
+      })
+      for (const colours of painted) {
+        expect(colours).toEqual({ pairDiffers: true, fillIsHighlight: true, trackIsCanvas: true })
+      }
     })
   }
 }
