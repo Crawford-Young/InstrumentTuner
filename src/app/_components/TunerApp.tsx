@@ -33,7 +33,6 @@ import {
   SelectSeparator,
   SelectTrigger,
   SelectValue,
-  TooltipProvider,
 } from '@/lib/ui'
 
 type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
@@ -281,360 +280,352 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     'flex-1 min-h-11 rounded-md px-2 text-sm font-medium transition-all motion-reduce:transition-none md:px-4'
 
   return (
-    <TooltipProvider>
-      <main ref={mainRef} className="relative flex min-h-screen flex-col bg-background">
-        <div
-          className="pointer-events-none fixed inset-0 -z-10"
-          style={{
-            background:
-              'radial-gradient(ellipse 80% 40% at 50% 0%, rgb(var(--accent) / 0.06) 0%, transparent 60%)',
-          }}
-        />
+    <main ref={mainRef} className="relative flex min-h-screen flex-col bg-background">
+      <div
+        className="pointer-events-none fixed inset-0 -z-10"
+        style={{
+          background:
+            'radial-gradient(ellipse 80% 40% at 50% 0%, rgb(var(--accent) / 0.06) 0%, transparent 60%)',
+        }}
+      />
 
-        <Tabs
-          value={mode}
-          onValueChange={(v) => setMode(v as Mode)}
-          className="flex flex-1 flex-col"
-        >
-          <header className="sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur-sm">
-            <nav
-              aria-label="Primary"
-              className={`mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap ${
-                bothRunning ? 'max-[359px]:gap-x-2' : ''
+      <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="flex flex-1 flex-col">
+        <header className="sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur-sm">
+          <nav
+            aria-label="Primary"
+            className={`mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap ${
+              bothRunning ? 'max-[359px]:gap-x-2' : ''
+            }`}
+          >
+            <span className="shrink-0 font-mono text-xs font-semibold tracking-wider uppercase text-foreground">
+              Cy&apos;s Music
+            </span>
+
+            <TabsList
+              variant="pills"
+              className="order-3 flex h-auto w-full max-w-lg [@media(pointer:coarse)]:h-auto sm:order-2 sm:flex-1"
+            >
+              <TabsTrigger value="tuner" variant="pills" className={triggerCls}>
+                Tuner
+              </TabsTrigger>
+              <TabsTrigger value="note-detector" variant="pills" className={triggerCls}>
+                <span className="md:hidden">Notes</span>
+                <span className="hidden md:inline">Note Detector</span>
+              </TabsTrigger>
+              <TabsTrigger value="metronome" variant="pills" className={triggerCls}>
+                Metronome
+              </TabsTrigger>
+              <TabsTrigger value="duel" variant="pills" className={triggerCls}>
+                Duel
+              </TabsTrigger>
+            </TabsList>
+
+            <div
+              className={`order-2 flex items-center gap-1.5 sm:order-3 ${
+                bothRunning ? 'max-[359px]:gap-0.5' : ''
               }`}
             >
-              <span className="shrink-0 font-mono text-xs font-semibold tracking-wider uppercase text-foreground">
-                Cy&apos;s Music
-              </span>
-
-              <TabsList
-                variant="pills"
-                className="order-3 flex h-auto w-full max-w-lg [@media(pointer:coarse)]:h-auto sm:order-2 sm:flex-1"
-              >
-                <TabsTrigger value="tuner" variant="pills" className={triggerCls}>
-                  Tuner
-                </TabsTrigger>
-                <TabsTrigger value="note-detector" variant="pills" className={triggerCls}>
-                  <span className="md:hidden">Notes</span>
-                  <span className="hidden md:inline">Note Detector</span>
-                </TabsTrigger>
-                <TabsTrigger value="metronome" variant="pills" className={triggerCls}>
-                  Metronome
-                </TabsTrigger>
-                <TabsTrigger value="duel" variant="pills" className={triggerCls}>
-                  Duel
-                </TabsTrigger>
-              </TabsList>
-
-              <div
-                className={`order-2 flex items-center gap-1.5 sm:order-3 ${
-                  bothRunning ? 'max-[359px]:gap-0.5' : ''
+              {isRunning && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => stopFromHeader(stop)}
+                  aria-label="Live microphone — stop"
+                  className={HEADER_STOP}
+                >
+                  <MicIcon />
+                  <span className={bothRunning ? 'max-[389px]:hidden' : ''}>Live</span>
+                </Button>
+              )}
+              {metronome.isPlaying && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => stopFromHeader(metronome.stop)}
+                  aria-label={`Metronome at ${metronome.bpm} BPM — stop`}
+                  className={HEADER_STOP}
+                >
+                  <MetronomeIcon />
+                  <span className={bothRunning ? 'max-lg:hidden' : ''}>{metronome.bpm}</span>
+                </Button>
+              )}
+              <Link
+                href="/guides"
+                className={`inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  bothRunning ? 'max-[359px]:px-1' : ''
                 }`}
               >
-                {isRunning && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => stopFromHeader(stop)}
-                    aria-label="Live microphone — stop"
-                    className={HEADER_STOP}
-                  >
-                    <MicIcon />
-                    <span className={bothRunning ? 'max-[389px]:hidden' : ''}>Live</span>
-                  </Button>
-                )}
-                {metronome.isPlaying && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => stopFromHeader(metronome.stop)}
-                    aria-label={`Metronome at ${metronome.bpm} BPM — stop`}
-                    className={HEADER_STOP}
-                  >
-                    <MetronomeIcon />
-                    <span className={bothRunning ? 'max-lg:hidden' : ''}>{metronome.bpm}</span>
-                  </Button>
-                )}
-                <Link
-                  href="/guides"
-                  className={`inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    bothRunning ? 'max-[359px]:px-1' : ''
+                Guides
+              </Link>
+              <ThemeToggle />
+            </div>
+          </nav>
+        </header>
+
+        {/* Tuner */}
+        <TabsContent value="tuner" className="mt-0 flex-1">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+            <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
+              <div className="flex flex-col items-center gap-1">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">
+                  Instrument Tuner
+                </h1>
+                <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
+                  Real-time
+                </p>
+              </div>
+
+              <div className="flex w-full flex-wrap items-center justify-center gap-2">
+                <Select value={selectedInstrument.id} onValueChange={handleInstrumentChange}>
+                  <SelectTrigger className="min-h-11 w-37.5 px-2.5" aria-label="Instrument">
+                    <SelectValue />
+                  </SelectTrigger>
+                  {/* Longer than a short screen: it scrolls inside the space there is. */}
+                  <SelectContent className="max-h-(--radix-select-content-available-height)">
+                    {INSTRUMENT_GROUPS.map((group, i) => (
+                      <Fragment key={group.name}>
+                        {i > 0 && <SelectSeparator />}
+                        <SelectGroup aria-labelledby={undefined} aria-label={group.name}>
+                          {group.instruments.map((instrument) => (
+                            <SelectItem key={instrument.id} value={instrument.id}>
+                              {instrument.name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </Fragment>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {renderMicButton(`w-24 shrink-0 px-4 ${PHONE_ONLY}`)}
+              </div>
+
+              {/* A microphone error takes the idle readout's place, so nothing moves. */}
+              <div className="grid w-full items-center">
+                <div
+                  className={`col-start-1 row-start-1 flex flex-col items-center gap-4 [@media(max-width:639px),(max-height:479px)]:gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row [@media(min-width:480px)_and_(max-height:479px)]:justify-center ${
+                    error ? 'invisible' : ''
                   }`}
                 >
-                  Guides
-                </Link>
-                <ThemeToggle />
-              </div>
-            </nav>
-          </header>
+                  <TunerGauge cents={clampedCents} />
 
-          {/* Tuner */}
-          <TabsContent value="tuner" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
-              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
-                <div className="flex flex-col items-center gap-1">
-                  <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                    Instrument Tuner
-                  </h1>
-                  <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
-                    Real-time
-                  </p>
-                </div>
-
-                <div className="flex w-full flex-wrap items-center justify-center gap-2">
-                  <Select value={selectedInstrument.id} onValueChange={handleInstrumentChange}>
-                    <SelectTrigger className="min-h-11 w-37.5 px-2.5" aria-label="Instrument">
-                      <SelectValue />
-                    </SelectTrigger>
-                    {/* Longer than a short screen: it scrolls inside the space there is. */}
-                    <SelectContent className="max-h-(--radix-select-content-available-height)">
-                      {INSTRUMENT_GROUPS.map((group, i) => (
-                        <Fragment key={group.name}>
-                          {i > 0 && <SelectSeparator />}
-                          <SelectGroup aria-labelledby={undefined} aria-label={group.name}>
-                            {group.instruments.map((instrument) => (
-                              <SelectItem key={instrument.id} value={instrument.id}>
-                                {instrument.name}
-                              </SelectItem>
-                            ))}
-                          </SelectGroup>
-                        </Fragment>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {renderMicButton(`w-24 shrink-0 px-4 ${PHONE_ONLY}`)}
-                </div>
-
-                {/* A microphone error takes the idle readout's place, so nothing moves. */}
-                <div className="grid w-full items-center">
-                  <div
-                    className={`col-start-1 row-start-1 flex flex-col items-center gap-4 [@media(max-width:639px),(max-height:479px)]:gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row [@media(min-width:480px)_and_(max-height:479px)]:justify-center ${
-                      error ? 'invisible' : ''
-                    }`}
-                  >
-                    <TunerGauge cents={clampedCents} />
-
-                    <div className="flex w-36 flex-col items-center gap-1.5">
-                      <p
-                        className={`font-mono text-xl font-semibold tracking-widest ${
-                          tuneStatus === 'Tuned' ? ACCENT_TEXT : 'text-foreground/70'
-                        }`}
-                      >
-                        {tuneStatus ?? '—'}
-                      </p>
-                      <span
-                        className={`inline-flex items-center rounded-full border px-3 py-1 font-mono text-xs tabular-nums ${
-                          tuneStatus === 'Tuned'
-                            ? 'border-accent/40 bg-accent-subtle text-accent-subtle-foreground'
-                            : 'border-border bg-surface-raised text-muted-foreground'
-                        }`}
-                      >
-                        {centsPill ?? '—¢'}
-                      </span>
-                    </div>
-                  </div>
-                  {error && (
-                    <div className="col-start-1 row-start-1">
-                      <MicErrorAlert error={error} onRetry={retryMic} />
-                    </div>
-                  )}
-                </div>
-
-                {isChromatic ? (
-                  <p
-                    className={`flex h-11 items-center text-5xl font-bold leading-none tracking-tight ${
-                      nearestNote ? 'text-foreground' : 'text-muted-foreground'
-                    }`}
-                  >
-                    {nearestNote?.name ?? '—'}
-                  </p>
-                ) : (
-                  <StringSelector
-                    strings={selectedInstrument.strings}
-                    autoDetectedIndex={autoDetectedIndex}
-                    lockedIndex={lockedStringIndex}
-                    onSelect={setLockedStringIndex}
-                  />
-                )}
-
-                <div className="flex flex-col items-center gap-0.5">
-                  <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                    Target{' '}
-                    {activeString
-                      ? `${activeString.name} · ${activeString.frequency.toFixed(1)} Hz`
-                      : '—'}
-                  </p>
-                  <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                    Detected {detectedFreq ? `${detectedFreq.toFixed(1)} Hz` : '—'}
-                  </p>
-                </div>
-
-                {renderMicButton(`w-32 ${NOT_PHONE}`)}
-              </div>
-            </div>
-          </TabsContent>
-
-          {/* Note Detector */}
-          <TabsContent value="note-detector" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
-              <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
-                <div className="flex flex-col items-center gap-1">
-                  <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                    Note Detector
-                  </h1>
-                  <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
-                    Chromatic · Real-time
-                  </p>
-                </div>
-
-                <div className="grid w-full items-center">
-                  <div
-                    className={`col-start-1 row-start-1 flex flex-col items-center gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row ${error ? 'invisible' : ''}`}
-                  >
+                  <div className="flex w-36 flex-col items-center gap-1.5">
                     <p
-                      className={`text-center text-[96px] font-bold leading-none [@media(min-width:480px)_and_(max-height:479px)]:w-1/2 tracking-tight tabular-nums transition-colors motion-reduce:transition-none ${
-                        closestNote ? 'text-foreground' : 'font-mono text-muted-foreground'
+                      className={`font-mono text-xl font-semibold tracking-widest ${
+                        tuneStatus === 'Tuned' ? ACCENT_TEXT : 'text-foreground/70'
                       }`}
                     >
-                      {closestNote ?? '—'}
+                      {tuneStatus ?? '—'}
                     </p>
-                    <div className="flex flex-col items-center gap-2 [@media(min-width:480px)_and_(max-height:479px)]:w-1/2">
-                      <p className="font-mono text-2xl tabular-nums text-muted-foreground">
-                        {detectedFreq !== null ? `${detectedFreq.toFixed(1)} Hz` : '— Hz'}
-                      </p>
-                      {/* Keeps its space when hidden, so the card doesn't jump as notes come and go. */}
-                      <p
-                        className={`font-mono text-xs tracking-widest uppercase text-muted-foreground ${closestNote ? 'invisible' : ''}`}
-                      >
-                        Awaiting signal
-                      </p>
-                    </div>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-3 py-1 font-mono text-xs tabular-nums ${
+                        tuneStatus === 'Tuned'
+                          ? 'border-accent/40 bg-accent-subtle text-accent-subtle-foreground'
+                          : 'border-border bg-surface-raised text-muted-foreground'
+                      }`}
+                    >
+                      {centsPill ?? '—¢'}
+                    </span>
                   </div>
-                  {error && (
-                    <div className="col-start-1 row-start-1">
-                      <MicErrorAlert error={error} onRetry={retryMic} />
-                    </div>
-                  )}
                 </div>
-
-                {renderMicButton('w-32')}
+                {error && (
+                  <div className="col-start-1 row-start-1">
+                    <MicErrorAlert error={error} onRetry={retryMic} />
+                  </div>
+                )}
               </div>
-            </div>
-          </TabsContent>
 
-          {/* Metronome */}
-          <TabsContent value="metronome" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
-              <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
-                <div className="flex flex-col items-center gap-1">
-                  <h1 className="text-xl font-semibold tracking-tight text-foreground">
-                    Metronome
-                  </h1>
-                  <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
-                    Precision · Real-time
+              {isChromatic ? (
+                <p
+                  className={`flex h-11 items-center text-5xl font-bold leading-none tracking-tight ${
+                    nearestNote ? 'text-foreground' : 'text-muted-foreground'
+                  }`}
+                >
+                  {nearestNote?.name ?? '—'}
+                </p>
+              ) : (
+                <StringSelector
+                  strings={selectedInstrument.strings}
+                  autoDetectedIndex={autoDetectedIndex}
+                  lockedIndex={lockedStringIndex}
+                  onSelect={setLockedStringIndex}
+                />
+              )}
+
+              <div className="flex flex-col items-center gap-0.5">
+                <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  Target{' '}
+                  {activeString
+                    ? `${activeString.name} · ${activeString.frequency.toFixed(1)} Hz`
+                    : '—'}
+                </p>
+                <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  Detected {detectedFreq ? `${detectedFreq.toFixed(1)} Hz` : '—'}
+                </p>
+              </div>
+
+              {renderMicButton(`w-32 ${NOT_PHONE}`)}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* Note Detector */}
+        <TabsContent value="note-detector" className="mt-0 flex-1">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+            <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
+              <div className="flex flex-col items-center gap-1">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">
+                  Note Detector
+                </h1>
+                <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
+                  Chromatic · Real-time
+                </p>
+              </div>
+
+              <div className="grid w-full items-center">
+                <div
+                  className={`col-start-1 row-start-1 flex flex-col items-center gap-2 [@media(min-width:480px)_and_(max-height:479px)]:flex-row ${error ? 'invisible' : ''}`}
+                >
+                  <p
+                    className={`text-center text-[96px] font-bold leading-none [@media(min-width:480px)_and_(max-height:479px)]:w-1/2 tracking-tight tabular-nums transition-colors motion-reduce:transition-none ${
+                      closestNote ? 'text-foreground' : 'font-mono text-muted-foreground'
+                    }`}
+                  >
+                    {closestNote ?? '—'}
+                  </p>
+                  <div className="flex flex-col items-center gap-2 [@media(min-width:480px)_and_(max-height:479px)]:w-1/2">
+                    <p className="font-mono text-2xl tabular-nums text-muted-foreground">
+                      {detectedFreq !== null ? `${detectedFreq.toFixed(1)} Hz` : '— Hz'}
+                    </p>
+                    {/* Keeps its space when hidden, so the card doesn't jump as notes come and go. */}
+                    <p
+                      className={`font-mono text-xs tracking-widest uppercase text-muted-foreground ${closestNote ? 'invisible' : ''}`}
+                    >
+                      Awaiting signal
+                    </p>
+                  </div>
+                </div>
+                {error && (
+                  <div className="col-start-1 row-start-1">
+                    <MicErrorAlert error={error} onRetry={retryMic} />
+                  </div>
+                )}
+              </div>
+
+              {renderMicButton('w-32')}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* Metronome */}
+        <TabsContent value="metronome" className="mt-0 flex-1">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8 max-sm:min-h-[calc(100dvh-125px)] [@media(max-width:639px),(max-height:479px)]:px-4 [@media(max-width:639px),(max-height:479px)]:py-3">
+            <div className="flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-border bg-surface p-6 shadow-sm [@media(max-width:639px),(max-height:479px)]:gap-3 [@media(max-width:639px),(max-height:479px)]:p-4">
+              <div className="flex flex-col items-center gap-1">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground">Metronome</h1>
+                <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
+                  Precision · Real-time
+                </p>
+              </div>
+
+              {/* BPM display */}
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <div className="flex w-36 flex-col items-center gap-6 [@media(max-width:639px),(max-height:479px)]:gap-1">
+                  <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
+                    {metronome.bpm}
+                  </p>
+                  <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
+                    BPM
                   </p>
                 </div>
+                {renderMetronomeButton(`w-24 shrink-0 px-4 ${PHONE_ONLY}`)}
+              </div>
 
-                {/* BPM display */}
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  <div className="flex w-36 flex-col items-center gap-6 [@media(max-width:639px),(max-height:479px)]:gap-1">
-                    <p className="font-mono text-7xl font-bold tabular-nums tracking-tight text-foreground">
-                      {metronome.bpm}
-                    </p>
-                    <p className="font-mono text-xs tracking-widest uppercase text-muted-foreground">
-                      BPM
-                    </p>
-                  </div>
-                  {renderMetronomeButton(`w-24 shrink-0 px-4 ${PHONE_ONLY}`)}
-                </div>
+              {/* Beat dots */}
+              <MetronomeBeat
+                currentBeat={metronome.currentBeat}
+                beatsPerMeasure={metronome.beatsPerMeasure}
+                isPlaying={metronome.isPlaying}
+              />
 
-                {/* Beat dots */}
-                <MetronomeBeat
-                  currentBeat={metronome.currentBeat}
-                  beatsPerMeasure={metronome.beatsPerMeasure}
-                  isPlaying={metronome.isPlaying}
+              {/* BPM slider */}
+              <div className="w-full">
+                <input
+                  type="range"
+                  min={40}
+                  max={240}
+                  value={metronome.bpm}
+                  onChange={(e) => metronome.setBpm(Number(e.target.value))}
+                  aria-label="BPM slider"
+                  className="min-h-11 w-full cursor-pointer accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-
-                {/* BPM slider */}
-                <div className="w-full">
-                  <input
-                    type="range"
-                    min={40}
-                    max={240}
-                    value={metronome.bpm}
-                    onChange={(e) => metronome.setBpm(Number(e.target.value))}
-                    aria-label="BPM slider"
-                    className="min-h-11 w-full cursor-pointer accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                  <div className="mt-1 flex justify-between font-mono text-[10px] tabular-nums text-muted-foreground">
-                    <span>40</span>
-                    <span>240</span>
-                  </div>
-                </div>
-
-                {/* Time signature */}
-                <div role="group" aria-label="Beats per measure" className="flex gap-2">
-                  {BEATS_OPTIONS.map((n) => (
-                    <Button
-                      key={n}
-                      variant={metronome.beatsPerMeasure === n ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => metronome.setBeatsPerMeasure(n)}
-                      aria-pressed={metronome.beatsPerMeasure === n}
-                      className="min-h-11 min-w-11"
-                    >
-                      {n}/4
-                    </Button>
-                  ))}
-                </div>
-
-                {/* Controls */}
-                <div className="flex gap-3">
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    onClick={metronome.tapTempo}
-                    className="min-h-11 w-28 rounded-full font-mono text-xs tracking-widest uppercase"
-                    aria-label="Tap tempo"
-                  >
-                    Tap
-                  </Button>
-                  {renderMetronomeButton(`w-28 ${NOT_PHONE}`)}
+                <div className="mt-1 flex justify-between font-mono text-[10px] tabular-nums text-muted-foreground">
+                  <span>40</span>
+                  <span>240</span>
                 </div>
               </div>
-            </div>
-          </TabsContent>
 
-          {/* Duel */}
-          <TabsContent value="duel" className="mt-0 flex-1">
-            <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8">
-              <DuelPanel match={duelMatch} />
+              {/* Time signature */}
+              <div role="group" aria-label="Beats per measure" className="flex gap-2">
+                {BEATS_OPTIONS.map((n) => (
+                  <Button
+                    key={n}
+                    variant={metronome.beatsPerMeasure === n ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => metronome.setBeatsPerMeasure(n)}
+                    aria-pressed={metronome.beatsPerMeasure === n}
+                    className="min-h-11 min-w-11"
+                  >
+                    {n}/4
+                  </Button>
+                ))}
+              </div>
+
+              {/* Controls */}
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={metronome.tapTempo}
+                  className="min-h-11 w-28 rounded-full font-mono text-xs tracking-widest uppercase"
+                  aria-label="Tap tempo"
+                >
+                  Tap
+                </Button>
+                {renderMetronomeButton(`w-28 ${NOT_PHONE}`)}
+              </div>
             </div>
-          </TabsContent>
-        </Tabs>
-        <p role="status" className="sr-only">
-          {spokenResult}
-        </p>
-        {children}
-        <footer className="border-t border-border px-6 py-6 text-center">
-          <div className="flex items-center justify-center gap-4">
-            <Link
-              href="/guides"
-              className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Guides
-            </Link>
-            <Link
-              href="/privacy"
-              className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Privacy Policy
-            </Link>
           </div>
-        </footer>
-      </main>
-    </TooltipProvider>
+        </TabsContent>
+
+        {/* Duel */}
+        <TabsContent value="duel" className="mt-0 flex-1">
+          <div className="flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-6 py-8">
+            <DuelPanel match={duelMatch} />
+          </div>
+        </TabsContent>
+      </Tabs>
+      <p role="status" className="sr-only">
+        {spokenResult}
+      </p>
+      {children}
+      <footer className="border-t border-border px-6 py-6 text-center">
+        <div className="flex items-center justify-center gap-4">
+          <Link
+            href="/guides"
+            className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Guides
+          </Link>
+          <Link
+            href="/privacy"
+            className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Privacy Policy
+          </Link>
+        </div>
+      </footer>
+    </main>
   )
 }
