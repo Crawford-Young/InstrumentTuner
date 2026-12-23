@@ -11,6 +11,8 @@ export interface Segment {
   /** null = silence */
   readonly freq: number | null
   readonly seconds: number
+  /** Against RMS_LEVEL; omitted = 1. */
+  readonly level?: number
 }
 
 export const SINE: Voice = { partials: [1] }
@@ -58,9 +60,10 @@ export function makeStream(
   voice: Voice,
   leadIn: number,
 ): Float32Array {
-  const parts = segments.map(({ freq, seconds }) => {
+  const parts = segments.map(({ freq, seconds, level = 1 }) => {
     const samples = Math.round(seconds * sampleRate)
-    return freq === null ? new Float32Array(samples) : makeTone(freq, samples, sampleRate, voice)
+    if (freq === null) return new Float32Array(samples)
+    return makeTone(freq, samples, sampleRate, voice).map((sample) => level * sample)
   })
   const out = new Float32Array(leadIn + parts.reduce((sum, p) => sum + p.length, 0))
   let position = leadIn

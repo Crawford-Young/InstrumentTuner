@@ -6,6 +6,7 @@ import {
   BRASS,
   PLUCK,
   SINE,
+  highPass,
   makeStream,
   makeTone,
   semitonesFrom,
@@ -122,9 +123,12 @@ interface Reading {
   readonly freq: number | null
 }
 
-// Slides the analyser's buffer along a recording, one hook render per step.
 function listen(segments: readonly Segment[], voice: Voice): Reading[] {
-  const stream = makeStream(segments, SAMPLE_RATE, voice, BUFFER_SIZE)
+  return listenTo(makeStream(segments, SAMPLE_RATE, voice, BUFFER_SIZE))
+}
+
+// Slides the analyser's buffer along a recording, one hook render per step.
+function listenTo(stream: Float32Array): Reading[] {
   const { result, rerender, unmount } = renderHook(
     ({ data }: { data: Float32Array | null }) => usePitchDetector(data, SAMPLE_RATE),
     { initialProps: { data: null as Float32Array | null } },
@@ -202,6 +206,87 @@ describe('usePitchDetector after a leap', () => {
   })
 })
 
+// Mains hum whose 2nd harmonic is the strongest, as a full-wave rectifier leaves it.
+const RECTIFIER_HUM: Voice = { partials: [0.2, 1, 0.1, 0.4, 0.05, 0.2] }
+const HUM_DECIBELS = -38 // against the note's attack
+const AUDIBLE_DECIBELS = 6 // how far above the hum the note must be to count
+const FADE_SECONDS = (PLUCK.decaySeconds! * Math.LN10 * (-HUM_DECIBELS - AUDIBLE_DECIBELS)) / 20
+const SETTLE_SECONDS = 0.25
+
+const FADING_NOTES = [
+  { name: 'B3 in 60 Hz hum, 120 Hz strongest', freq: 246.94, mains: 60, hum: RECTIFIER_HUM },
+  { name: 'A3 in 60 Hz hum, 120 Hz strongest', freq: 220, mains: 60, hum: RECTIFIER_HUM },
+  { name: 'D3 in pure 60 Hz hum', freq: 146.83, mains: 60, hum: SINE },
+]
+
+describe('usePitchDetector as a plucked note fades into mains hum', () => {
+  // The analyser's 80 Hz high-pass included: it is part of what the detector hears.
+  function octaveErrors(segments: readonly Segment[], mains: number, hum: Voice): string[] {
+    const note = makeStream(segments, SAMPLE_RATE, PLUCK, BUFFER_SIZE)
+    const background = makeTone(mains, note.length, SAMPLE_RATE, hum)
+    const level = 10 ** (HUM_DECIBELS / 20)
+    const heard = note.map((sample, i) => sample + level * background[i])
+    const { freq, seconds } = segments.at(-1)!
+    const from = note.length / SAMPLE_RATE - BUFFER_SIZE / SAMPLE_RATE - seconds + SETTLE_SECONDS
+    return listenTo(highPass(heard, SAMPLE_RATE, 80, -3))
+      .filter((r) => r.time >= from && !isReading(r.freq, freq!))
+      .map((r) => `${r.time.toFixed(2)} s: ${r.freq?.toFixed(1)}`)
+  }
+
+  it.each(FADING_NOTES)('keeps the octave of $name', ({ freq, mains, hum }) => {
+    expect(octaveErrors([{ freq, seconds: FADE_SECONDS }], mains, hum)).toEqual([])
+  })
+
+  it.each(FADING_NOTES)('follows a leap down an octave to $name', ({ freq, mains, hum }) => {
+    const leap = [
+      { freq: 2 * freq, seconds: NOTE_SECONDS },
+      { freq, seconds: FADE_SECONDS },
+    ]
+    expect(octaveErrors(leap, mains, hum)).toEqual([])
+  })
+})
+
+describe('usePitchDetector after a leap down to a weak fundamental', () => {
+  // The upper octave still repeats well inside such a note, so a held reading could outlive it.
+  const WEAK_FUNDAMENTAL = [0.1, 1, 0.05, 0.3]
+  const VOICES = [
+    { name: 'sustained', decaySeconds: undefined, seconds: NOTE_SECONDS },
+    { name: 'ringing', decaySeconds: 0.8, seconds: NOTE_SECONDS },
+    { name: 'fading fast', decaySeconds: 0.3, seconds: 0.7 },
+  ]
+
+  describe.each(VOICES)('$name', ({ decaySeconds, seconds }) => {
+    const voice: Voice = { partials: WEAK_FUNDAMENTAL, decaySeconds }
+
+    it.each([659.26, 523.25, 392, 329.63])('leaves %f Hz for the octave below', (freq) => {
+      for (const pause of [0, PAUSE_SECONDS]) {
+        const readings = listen(
+          [
+            { freq, seconds: NOTE_SECONDS },
+            { freq: null, seconds: pause },
+            { freq: freq / 2, seconds },
+          ],
+          voice,
+        )
+        const settled = readings.filter((r) => r.time >= NOTE_SECONDS + pause + SETTLE_SECONDS)
+        expect(settled.filter((r) => !isReading(r.freq, freq / 2))).toEqual([])
+      }
+    })
+  })
+
+  it.each([739.99, 440, 293.66])('leaves %f Hz for a much softer octave below', (freq) => {
+    const readings = listen(
+      [
+        { freq, seconds: NOTE_SECONDS },
+        { freq: freq / 2, seconds: NOTE_SECONDS, level: 0.1 },
+      ],
+      { partials: [0.126, 1, 0.07, 0.4] },
+    )
+    const settled = readings.filter((r) => r.time >= NOTE_SECONDS + SETTLE_SECONDS)
+    expect(settled.filter((r) => !isReading(r.freq, freq / 2))).toEqual([])
+  })
+})
+
 describe('usePitchDetector with a stray frame', () => {
   it('ignores one misread frame in a steady note', () => {
     const [note, stray] = [220, 293.66].map((freq) => makeTone(freq, 8192, SAMPLE_RATE))
@@ -211,6 +296,19 @@ describe('usePitchDetector with a stray frame', () => {
     rerender({ data: note.slice() })
     rerender({ data: stray })
     expect(result.current.closestNote).toBe('A3')
+  })
+})
+
+describe('usePitchDetector after the microphone stops', () => {
+  it('starts again without the notes from before', () => {
+    const [before, after] = [261.63, 293.66].map((freq) => makeTone(freq, 8192, SAMPLE_RATE))
+    const { result, rerender } = renderHook(({ data }) => usePitchDetector(data, SAMPLE_RATE), {
+      initialProps: { data: before as Float32Array | null },
+    })
+    rerender({ data: before.slice() })
+    rerender({ data: null })
+    rerender({ data: after })
+    expect(result.current.closestNote).toBe('D4')
   })
 })
 
