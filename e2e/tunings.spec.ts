@@ -77,24 +77,61 @@ test('Chromatic names the nearest note without the card changing size', async ({
   })
 })
 
-test('every picker name shows whole beside Start on the narrowest phone', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 454 })
-  await page.goto('/')
-  const start = page.getByRole('button', { name: 'Start microphone' })
-  const startBox = (await start.boundingBox())!
-  const pickerBox = (await picker(page).boundingBox())!
-  expect(startBox.x).toBeGreaterThanOrEqual(pickerBox.x + pickerBox.width)
+const isClipped = (trigger: Locator): Promise<boolean> =>
+  trigger.evaluate((element) =>
+    [element, ...element.querySelectorAll('span')].some(
+      (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+    ),
+  )
 
+// A slow first visit keeps the system font, which can be wider than Geist: DejaVu Sans sets the
+// longest name 105px wide, Geist 97px. Letter spacing stretches the page's font to that width, so
+// the test needs no font installed.
+const LONGEST_NAME = 'Half step down'
+const WIDE_FONT_PX = 105
+async function stretchFont(page: Page): Promise<void> {
+  await picker(page).evaluate(
+    (trigger, { name, width }) => {
+      const probe = trigger.appendChild(document.createElement('span'))
+      probe.style.cssText = 'position: absolute; white-space: nowrap'
+      probe.textContent = name
+      const spare = width - probe.getBoundingClientRect().width
+      probe.remove()
+      document.documentElement.style.letterSpacing = `${spare / name.length}px`
+    },
+    { name: LONGEST_NAME, width: WIDE_FONT_PX },
+  )
+}
+
+for (const { font, isWide } of [
+  { font: "the page's own font", isWide: false },
+  { font: 'a wide system font', isWide: true },
+]) {
+  test(`every picker name shows whole beside Start at 320px in ${font}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 454 })
+    await page.goto('/')
+    if (isWide) await stretchFont(page)
+    const start = page.getByRole('button', { name: 'Start microphone' })
+    const startBox = (await start.boundingBox())!
+    const pickerBox = (await picker(page).boundingBox())!
+    expect(startBox.x).toBeGreaterThanOrEqual(pickerBox.x + pickerBox.width)
+
+    for (const name of PICKER_NAMES) {
+      await pick(page, name)
+      expect(await isClipped(picker(page)), name).toBe(false)
+      expect(await start.boundingBox(), name).toEqual(startBox)
+      expect((await picker(page).boundingBox())!.height, name).toBeGreaterThanOrEqual(MIN_TARGET)
+    }
+  })
+}
+
+test('large text moves Start below the picker instead of cutting off a name', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto('/')
+  await page.addStyleTag({ content: 'html { font-size: 24px }' })
   for (const name of PICKER_NAMES) {
     await pick(page, name)
-    const clipped = await picker(page).evaluate((trigger) =>
-      [trigger, ...trigger.querySelectorAll('span')].some(
-        (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
-      ),
-    )
-    expect(clipped, name).toBe(false)
-    expect(await start.boundingBox(), name).toEqual(startBox)
-    expect((await picker(page).boundingBox())!.height, name).toBeGreaterThanOrEqual(MIN_TARGET)
+    expect(await isClipped(picker(page)), name).toBe(false)
   }
 })
 
@@ -142,15 +179,14 @@ for (const [width, height] of [
   })
 }
 
-async function violations(page: Page, exclude: readonly string[]): Promise<readonly string[]> {
-  return page.evaluate(async (excluded) => {
+async function violations(page: Page): Promise<readonly string[]> {
+  return page.evaluate(async () => {
     const { axe } = window as unknown as AxeWindow
-    const result = await axe.run(
-      { exclude: excluded },
-      { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } },
-    )
+    const result = await axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] },
+    })
     return result.violations.map(({ id }) => id)
-  }, exclude)
+  })
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -159,13 +195,12 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/')
     await page.addScriptTag({ content: axeSource() })
     await pick(page, 'Chromatic')
-    expect(await violations(page, [])).toEqual([])
+    expect(await violations(page)).toEqual([])
 
     await page.getByRole('button', { name: 'Start microphone' }).click()
     await expect(page.getByRole('status')).toHaveText('C sharp 3: Tuned', {
       timeout: SPOKEN_TIMEOUT_MS,
     })
-    // The red Stop button's light contrast is the library's destructive token.
-    expect(await violations(page, ['[aria-label="Stop microphone"]'])).toEqual([])
+    expect(await violations(page)).toEqual([])
   })
 }

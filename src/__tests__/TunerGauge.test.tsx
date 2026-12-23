@@ -100,7 +100,10 @@ describe('TunerGauge utility functions', () => {
     const needle = container.querySelector('line')!
     expect(needle.getAttribute('x1')).toBe(String(Number(needle.getAttribute('x2'))))
     expect(needle).toHaveAttribute('filter', 'url(#glow)')
-    expect(container.querySelector('#glow')).toHaveAttribute('filterUnits', 'userSpaceOnUse')
+    const glow = container.querySelector('#glow')!
+    expect(glow).toHaveAttribute('filterUnits', 'userSpaceOnUse')
+    const region = ['x', 'y', 'width', 'height'].map((name) => glow.getAttribute(name)).join(' ')
+    expect(region).toBe(container.querySelector('svg')!.getAttribute('viewBox'))
   })
 
   it('polarToCartesian converts 0 degrees on unit circle', () => {

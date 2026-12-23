@@ -43,9 +43,12 @@ const TUNED_CENTS = 5
 // Speech holds on to "Tuned" until the string drifts this far, so a pitch hovering on the
 // 5 cent edge still settles on one result.
 const TUNED_RELEASE_CENTS = 8
-// Until "Tuned" has been spoken, that hold lasts only this long past the last in-tune reading:
-// a string that passes through and rests just outside is not in tune.
+// How long that hold lasts past the last in-tune reading. Before "Tuned" is spoken it is short:
+// a string that passes through and rests just outside is not in tune. After, it is long enough
+// for a pitch on the edge to come back in; one that stays out rests there, and with SETTLE_MS
+// on top, speech agrees with the screen again 1.8 seconds after the string left.
 const UNSPOKEN_HOLD_MS = 300
+const SPOKEN_HOLD_MS = 1000
 const BEATS_OPTIONS = [2, 3, 4] as const
 // How long a result must hold before it is spoken: past a plucked string's sharp attack.
 const SETTLE_MS = 800
@@ -72,32 +75,6 @@ function formatCentsPill(cents: number | null): string | null {
 // Screen readers say "number" for "#".
 function spokenNote(note: string): string {
   return note.replace('#', ' sharp ')
-}
-
-interface SettledStatusProps {
-  readonly message: string
-  readonly onSettled: (message: string) => void
-}
-
-// Speaks a result once it has held steady. Readings arrive about 30 times a second, so the
-// text only changes when the message does. Silence settles too: it empties the region, so a
-// replayed string is spoken again.
-function SettledStatus({ message, onSettled }: SettledStatusProps) {
-  const [settled, setSettled] = useState('')
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSettled(message)
-      onSettled(message)
-    }, SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [message, onSettled])
-
-  return (
-    <p role="status" className="sr-only">
-      {settled}
-    </p>
-  )
 }
 
 const HEADER_STOP =
@@ -201,36 +178,46 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   const isHeld = isInTune || (isNear && activeNote === heldNote)
   const nextHeldNote = isHeld ? activeNote : null
   if (nextHeldNote !== heldNote) setHeldNote(nextHeldNote)
-  if (!isHeld && spokenResult !== '') setSpokenResult('')
 
   const tuningResult =
     activeNote !== null && tuneStatus !== null
       ? `${spokenNote(activeNote)}: ${isHeld ? 'Tuned' : tuneStatus}`
       : ''
-  const isHoldUnspoken = isHeld && !isInTune && spokenResult !== tuningResult
+  const isHeldOutside = isHeld && !isInTune
+  const holdMs = spokenResult === tuningResult ? SPOKEN_HOLD_MS : UNSPOKEN_HOLD_MS
   useEffect(() => {
-    if (!isHoldUnspoken) return
-    const timer = setTimeout(() => setHeldNote(null), UNSPOKEN_HOLD_MS)
+    if (!isHeldOutside) return
+    const timer = setTimeout(() => setHeldNote(null), holdMs)
     return () => clearTimeout(timer)
-  }, [isHoldUnspoken])
+  }, [isHeldOutside, holdMs])
 
   const spokenResults: Partial<Record<Mode, string>> = {
     tuner: tuningResult,
     'note-detector': spokenNote(closestNote ?? ''),
   }
 
+  // Speaks a result once it has held steady. Readings arrive about 30 times a second, so the
+  // text only changes when the message does. Silence settles too: it empties the region, so a
+  // replayed string is spoken again.
+  const message = spokenResults[mode] ?? ''
+  useEffect(() => {
+    const timer = setTimeout(() => setSpokenResult(message), SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [message])
+
   // Two header stop buttons fit a phone only as bare icons, packed closer at 320px.
   const bothRunning = isRunning && metronome.isPlaying
 
   // For buttons that disappear when pressed, which would drop focus to the body. A hidden
   // element ignores focus(), so of the two microphone buttons the one on screen takes it.
-  const moveFocus = (selector: string) => {
-    mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => el.focus())
+  const moveFocus = (selector: string, options?: FocusOptions) => {
+    mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => el.focus(options))
   }
 
   // The two layouts have a Start button each. When the window changes from one to the other,
-  // focus moves to the button that is now on screen. The browser may have dropped it from the
-  // hidden one before the resize event, so the last focused element is remembered.
+  // focus moves to the button that is now on screen, and the page stays where it was scrolled.
+  // The browser may have dropped focus from the hidden one before the resize event, so the
+  // last focused element is remembered.
   useEffect(() => {
     let lastFocused: Element | null = null
     const isHidden = (element: Element) => element.getClientRects().length === 0
@@ -242,7 +229,9 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     }
     const onResize = () => {
       if (!lastFocused?.isConnected || !isHidden(lastFocused)) return
-      moveFocus(`[aria-label="${lastFocused.getAttribute('aria-label')}"]`)
+      moveFocus(`[aria-label="${lastFocused.getAttribute('aria-label')}"]`, {
+        preventScroll: true,
+      })
     }
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
@@ -390,13 +379,13 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
                     Instrument Tuner
                   </h1>
                   <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-muted-foreground">
-                    Chromatic · Real-time
+                    Real-time
                   </p>
                 </div>
 
-                <div className="flex w-full flex-wrap items-center justify-center gap-3">
+                <div className="flex w-full flex-wrap items-center justify-center gap-2">
                   <Select value={selectedInstrument.id} onValueChange={handleInstrumentChange}>
-                    <SelectTrigger className="min-h-11 w-36" aria-label="Instrument">
+                    <SelectTrigger className="min-h-11 w-37.5 px-2.5" aria-label="Instrument">
                       <SelectValue />
                     </SelectTrigger>
                     {/* Longer than a short screen: it scrolls inside the space there is. */}
@@ -625,7 +614,9 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
             </div>
           </TabsContent>
         </Tabs>
-        <SettledStatus message={spokenResults[mode] ?? ''} onSettled={setSpokenResult} />
+        <p role="status" className="sr-only">
+          {spokenResult}
+        </p>
         {children}
         <footer className="border-t border-border px-6 py-6 text-center">
           <div className="flex items-center justify-center gap-4">

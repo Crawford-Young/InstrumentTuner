@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { INSTRUMENT_GROUPS } from '@/lib/instruments'
 import type { AudioAnalyzerState } from '@/hooks/useAudioAnalyzer'
 import type { MetronomeState } from '@/hooks/useMetronome'
 
@@ -114,7 +115,26 @@ describe('TunerApp', () => {
     expect(needle.getAttribute('class')!.includes('accent')).toBe(status === 'Tuned')
   })
 
+  it('calls no tuning chromatic', () => {
+    render(<TunerApp />)
+    expect(screen.getByRole('heading', { name: 'Instrument Tuner' })).toBeInTheDocument()
+    expect(screen.queryByText(/chromatic/i)).not.toBeInTheDocument()
+  })
+
   describe('picking a tuning', () => {
+    it('names each group of tunings in the open list', () => {
+      render(<TunerApp />)
+      Element.prototype.scrollIntoView = vi.fn()
+      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Instrument' }), { key: 'Enter' })
+      const list = within(screen.getByRole('listbox'))
+      for (const { name, instruments } of INSTRUMENT_GROUPS) {
+        const group = within(list.getByRole('group', { name }))
+        expect(group.getAllByRole('option').map((option) => option.textContent)).toEqual(
+          instruments.map((instrument) => instrument.name),
+        )
+      }
+    })
+
     it('targets the strings of an alternate tuning', () => {
       mockDetectedFreq = 73.6
       mockCentsValue = 4
@@ -216,12 +236,13 @@ describe('TunerApp', () => {
       durationMs: number,
     ): string[] {
       const spoken: string[] = []
-      let last = screen.getByRole('status').textContent ?? ''
+      const region = screen.getByRole('status')
+      let last = region.textContent ?? ''
       for (let frame = 0; frame * FRAME_MS < durationMs; frame++) {
         mockCentsValue = cents(frame)
         rerender(<TunerApp />)
         act(() => vi.advanceTimersByTime(FRAME_MS))
-        const text = screen.getByRole('status').textContent ?? ''
+        const text = region.textContent ?? ''
         if (text !== last) spoken.push(text)
         last = text
       }
@@ -298,6 +319,60 @@ describe('TunerApp', () => {
       expect(play(rerender, () => side * 9, STEADY_MS)).toEqual([
         side > 0 ? 'A2: Tune down' : 'A2: Tune up',
       ])
+    })
+
+    // Whatever was said on the way past, speech ends up agreeing with the screen.
+    it.each([10, 15, 20, 30])(
+      'corrects itself after a rise at %i cents a second that rests at +7',
+      (centsPerSecond) => {
+        mockDetectedFreq = 110
+        const { rerender } = render(<TunerApp />)
+        const cents = (frame: number): number =>
+          Math.min(-30 + (centsPerSecond * frame * FRAME_MS) / 1000, 7)
+        const riseMs = (37 / centsPerSecond) * 1000
+        const spoken = play(rerender, cents, riseMs + 3 * STEADY_MS)
+        expect(screen.getByText('Tune down')).toBeInTheDocument()
+        expect(spoken.at(-1)).toBe('A2: Tune down')
+        expect(new Set(spoken).size).toBe(spoken.length)
+      },
+    )
+
+    it.each([600, 700])('corrects itself after %i ms in tune, then +7', (inTuneMs) => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      const spoken = [
+        ...play(rerender, () => 0, inTuneMs),
+        ...play(rerender, () => 7, 3 * STEADY_MS),
+      ]
+      expect(spoken.at(-1)).toBe('A2: Tune down')
+      expect(new Set(spoken).size).toBe(spoken.length)
+    })
+
+    it('corrects a spoken "Tuned" 1.8 s after the string leaves the zone, not before', () => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, () => 0, STEADY_MS)).toEqual(['A2: Tuned'])
+      expect(play(rerender, () => 7, 1700)).toEqual([])
+      expect(play(rerender, () => 7, 200)).toEqual(['A2: Tune down'])
+    })
+
+    it.each([
+      ['swinging either side of it', (f: number) => (f % 2 ? 6 : 4)],
+      ['wandering 3.5 to 7.5', (f: number) => 5.5 + 2 * Math.sin(f * f)],
+      ['back in tune only every 1.5 s', (f: number) => (f % 15 < 14 && f >= 10 ? 7 : 4)],
+    ])('does not chatter around 5 cents, %s', (_, cents) => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, cents, 8 * STEADY_MS)).toEqual(['A2: Tuned'])
+    })
+
+    it('does not take the last string for this one when a new string passes in tune', () => {
+      mockDetectedFreq = 110
+      const { rerender } = render(<TunerApp />)
+      expect(play(rerender, () => 0, STEADY_MS)).toEqual(['A2: Tuned'])
+      mockDetectedFreq = 146.83
+      play(rerender, () => 0, 3 * FRAME_MS)
+      expect(play(rerender, () => 7, 2 * STEADY_MS)).toEqual(['D3: Tune down'])
     })
 
     it('does not carry the wider limit over to another string', () => {

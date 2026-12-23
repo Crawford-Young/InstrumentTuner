@@ -41,6 +41,24 @@ const boxOf = async (page: Page, name: string): Promise<Box> => {
   return box
 }
 
+// Focus and clicks before React takes over the served page go unnoticed; a tab that answers
+// shows it has.
+const waitUntilInteractive = async (page: Page): Promise<void> => {
+  for (const name of ['Metronome', 'Tuner']) {
+    const tab = page.getByRole('tab', { name })
+    await expect(async () => {
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 500 })
+    }).toPass()
+  }
+}
+
+// Lets the resize event and whatever it sets off finish.
+const nextFrames = (page: Page): Promise<unknown> =>
+  page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+
 // Screen sizes, with the height left once the browser's own bars are showing.
 const PHONES = [
   { width: 320, height: 568, visible: 454 },
@@ -138,6 +156,38 @@ test('Start keeps keyboard focus when turning the screen changes the layout', as
       await expect(start, `${tab} back at ${from.width}px`).toBeFocused()
     }
   }
+})
+
+test('Start does not take focus back once focus has left it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/')
+  await waitUntilInteractive(page)
+  const start = page.getByRole('button', { name: 'Start microphone' })
+  await start.focus()
+  await start.blur()
+  await page.setViewportSize({ width: 620, height: 800 })
+  await expect(start).toBeInViewport()
+  await nextFrames(page)
+  await expect(start).not.toBeFocused()
+})
+
+test('moving focus between the layouts leaves the page where it was scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/')
+  await waitUntilInteractive(page)
+  await page.getByRole('button', { name: 'Start microphone' }).click()
+  const stop = page.getByRole('button', { name: 'Stop microphone' })
+  await expect(stop).toBeFocused()
+  const intro = page.getByRole('heading', { name: 'Start with a guide' })
+  await intro.scrollIntoViewIfNeeded()
+  const scrollY = await page.evaluate(() => window.scrollY)
+  expect(scrollY).toBeGreaterThan(0)
+
+  await page.setViewportSize({ width: 620, height: 800 })
+  await expect(stop).toBeFocused()
+  await nextFrames(page)
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY)
+  await expect(intro).toBeInViewport()
 })
 
 test('large text keeps the metronome controls inside the card', async ({ page }) => {
