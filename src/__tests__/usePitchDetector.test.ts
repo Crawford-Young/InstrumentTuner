@@ -5,8 +5,10 @@ import { centDeviation } from '@/lib/pitch'
 import {
   BRASS,
   PLUCK,
+  RMS_LEVEL,
   SINE,
   highPass,
+  makeNoise,
   makeStream,
   makeTone,
   semitonesFrom,
@@ -219,16 +221,21 @@ const FADING_NOTES = [
   { name: 'D3 in pure 60 Hz hum', freq: 146.83, mains: 60, hum: SINE },
 ]
 
+// The analyser's 80 Hz high-pass included: it is part of what the detector hears.
+function pluckInHum(segments: readonly Segment[], mains: number, hum: Voice): Float32Array {
+  const note = makeStream(segments, SAMPLE_RATE, PLUCK, BUFFER_SIZE)
+  const background = makeTone(mains, note.length, SAMPLE_RATE, hum)
+  const level = 10 ** (HUM_DECIBELS / 20)
+  const heard = note.map((sample, i) => sample + level * background[i])
+  return highPass(heard, SAMPLE_RATE, 80, -3)
+}
+
 describe('usePitchDetector as a plucked note fades into mains hum', () => {
-  // The analyser's 80 Hz high-pass included: it is part of what the detector hears.
   function octaveErrors(segments: readonly Segment[], mains: number, hum: Voice): string[] {
-    const note = makeStream(segments, SAMPLE_RATE, PLUCK, BUFFER_SIZE)
-    const background = makeTone(mains, note.length, SAMPLE_RATE, hum)
-    const level = 10 ** (HUM_DECIBELS / 20)
-    const heard = note.map((sample, i) => sample + level * background[i])
+    const heard = pluckInHum(segments, mains, hum)
     const { freq, seconds } = segments.at(-1)!
-    const from = note.length / SAMPLE_RATE - BUFFER_SIZE / SAMPLE_RATE - seconds + SETTLE_SECONDS
-    return listenTo(highPass(heard, SAMPLE_RATE, 80, -3))
+    const from = heard.length / SAMPLE_RATE - BUFFER_SIZE / SAMPLE_RATE - seconds + SETTLE_SECONDS
+    return listenTo(heard)
       .filter((r) => r.time >= from && !isReading(r.freq, freq!))
       .map((r) => `${r.time.toFixed(2)} s: ${r.freq?.toFixed(1)}`)
   }
@@ -309,6 +316,40 @@ describe('usePitchDetector after the microphone stops', () => {
     rerender({ data: null })
     rerender({ data: after })
     expect(result.current.closestNote).toBe('D4')
+  })
+})
+
+describe('usePitchDetector holding the octave of a fading note', () => {
+  const [{ freq, mains, hum }] = FADING_NOTES
+  const GAP_BUFFERS = 3 // enough to empty the history, so the last reading stands alone
+
+  /** The last reading of the note when `gap` comes just before it. */
+  function readAfter(...gap: (Float32Array | null)[]): number | null {
+    const heard = pluckInHum([{ freq, seconds: FADE_SECONDS }], mains, hum)
+    const { result, rerender } = renderHook(({ data }) => usePitchDetector(data, SAMPLE_RATE), {
+      initialProps: { data: null as Float32Array | null },
+    })
+    const step = Math.round(FRAME_SECONDS * SAMPLE_RATE)
+    for (let end = BUFFER_SIZE; end < heard.length; end += step) {
+      rerender({ data: heard.slice(end - BUFFER_SIZE, end) })
+    }
+    gap.forEach((data) => rerender({ data }))
+    rerender({ data: heard.slice(-BUFFER_SIZE) })
+    return result.current.detectedFreq
+  }
+
+  // By now the note alone reads an octave low, so the reading shows whether it is still held.
+  it('holds on while the note goes on', () => {
+    expect(isReading(readAfter(), freq)).toBe(true)
+  })
+
+  it.each([
+    { name: 'the microphone stops', makeGap: () => null },
+    { name: 'silence', makeGap: () => new Float32Array(BUFFER_SIZE) },
+    { name: 'noise', makeGap: () => makeNoise(BUFFER_SIZE, RMS_LEVEL, 1) },
+  ])('lets go after $name', ({ makeGap }) => {
+    const gap = Array.from({ length: GAP_BUFFERS }, makeGap)
+    expect(isReading(readAfter(...gap), freq / 2)).toBe(true)
   })
 })
 

@@ -1,13 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { resumeContext } from '@/lib/audio/click'
 import { samplesNeeded } from '@/lib/pitch'
 
 export type AudioAnalyzerError = 'denied' | 'no-input' | 'busy' | 'unsupported' | 'suspended' | null
 
 export interface AudioAnalyzerState {
+  /** The newest samples; null when stopped, and while the browser has the audio suspended. */
   readonly timeDomainData: Float32Array | null
   readonly sampleRate: number | null
+  /** Whether the microphone is open, even if no samples arrive. */
   readonly isRunning: boolean
   readonly error: AudioAnalyzerError
   readonly start: () => Promise<void>
@@ -43,23 +46,22 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
   const lastSampleTimeRef = useRef(-Infinity)
 
   const loop = useCallback(function loop(now: number): void {
+    const context = contextRef.current
     const analyser = analyserRef.current
-    if (!analyser) return
+    if (!context || !analyser) return
     rafRef.current = requestAnimationFrame(loop)
     if (now - lastSampleTimeRef.current < MIN_SAMPLE_INTERVAL_MS) return
     lastSampleTimeRef.current = now
+    // A phone call, Siri or another app can take the audio away, and the analyser then keeps
+    // returning its last samples. Browsers don't all give it back unasked, so keep asking.
+    if (context.state !== 'running') {
+      resumeContext(context)
+      setTimeDomainData(null)
+      return
+    }
     const samples = new Float32Array(analyser.fftSize)
     analyser.getFloatTimeDomainData(samples)
     setTimeDomainData(samples)
-  }, [])
-
-  const release = useCallback(() => {
-    attemptRef.current = null
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    contextRef.current?.close()
-    contextRef.current = null
-    analyserRef.current = null
-    streamRef.current = null
   }, [])
 
   const stop = useCallback(() => {
@@ -67,15 +69,18 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
       cancelAnimationFrame(rafRef.current)
       rafRef.current = null
     }
-    release()
+    attemptRef.current = null
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    contextRef.current?.close()
+    contextRef.current = null
+    analyserRef.current = null
+    streamRef.current = null
     setIsRunning(false)
     setTimeDomainData(null)
     setSampleRate(null)
-  }, [release])
+  }, [])
 
   const start = useCallback(async () => {
-    // resume() may never settle; pressing Start again then has to begin afresh.
-    if (contextRef.current && contextRef.current.state !== 'running') stop()
     if (attemptRef.current !== null) return
     setError(null)
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -106,12 +111,6 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
       const context = new AudioContext()
       contextRef.current = context
 
-      // 'suspended', or 'interrupted' on iOS after a phone call.
-      if (context.state !== 'running') {
-        await context.resume()
-        if (attemptRef.current !== attempt) return
-      }
-
       const analyser = context.createAnalyser()
       analyser.fftSize = fftSizeFor(context.sampleRate)
       analyserRef.current = analyser
@@ -128,9 +127,12 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
       setSampleRate(context.sampleRate)
       setIsRunning(true)
       rafRef.current = requestAnimationFrame(loop)
+
+      // Last, because it may never settle, and by now Stop is on screen.
+      if (context.state !== 'running') await context.resume()
     } catch (err) {
       if (attemptRef.current !== attempt) return
-      release()
+      stop()
       const name = err instanceof DOMException ? err.name : ''
       if (name === 'NotAllowedError' || name === 'SecurityError') {
         setError('denied')
@@ -142,7 +144,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
         setError('suspended')
       }
     }
-  }, [loop, release, stop])
+  }, [loop, stop])
 
   useEffect(() => {
     const handleVisibility = () => {
