@@ -7,6 +7,11 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
+        worker: [new, unlimited]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -15,7 +20,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install webkit --with-deps
-      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=webkit --repeat-each=3 --trace off --reporter=list
-      - if: always()
-        run: git fetch -q --depth=1 origin claude/offline && git checkout -q FETCH_HEAD -- public/sw.js && pnpm exec playwright test --config=playwright.offline.config.ts --project=webkit --trace off --reporter=list
+      - run: pnpm exec playwright install ${{ matrix.browser }} --with-deps
+      - uses: ./.github/actions/silent-sound-output
+      - if: matrix.worker == 'unlimited'
+        run: sed -i -E 's/(_LIMIT_MS = )[0-9_]+/\1600000 + 0/; s/, SHORT//' public/sw.js && sed -i -E 's/`\$1\$\{SHORT_LIMIT_MS\}`/"$1" + 600000/' e2e-offline/offline.spec.ts && git diff --stat && grep -n "600000" public/sw.js e2e-offline/offline.spec.ts
+      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} ${{ matrix.worker == 'new' && '--repeat-each=2' || '-g "never gets an answer"' }} --trace off --reporter=list
