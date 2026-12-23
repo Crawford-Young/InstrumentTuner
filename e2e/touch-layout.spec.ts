@@ -12,7 +12,7 @@ test('Retry stays inside its sentence in the microphone alert on touch devices',
   page,
 }) => {
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () =>
+    MediaDevices.prototype.getUserMedia = () =>
       Promise.reject(new DOMException('denied', 'NotAllowedError'))
   })
   await page.goto('/')
@@ -39,7 +39,7 @@ test('Retry stays inside its sentence in the microphone alert on touch devices',
 // Every width a phone has, so the check doesn't hinge on where one font breaks the line.
 test('the full stop after Retry never starts a line of its own', async ({ page }) => {
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () =>
+    MediaDevices.prototype.getUserMedia = () =>
       Promise.reject(new DOMException('denied', 'NotAllowedError'))
   })
   await page.goto('/')

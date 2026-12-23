@@ -53,7 +53,9 @@ export function microphoneHearing(frequencyHz: number): MicrophoneFixtures {
       if (browserName === 'webkit') {
         await page.addInitScript((hz) => {
           const PageAudioContext = window.AudioContext
-          navigator.mediaDevices.getUserMedia = async () => {
+          // On the prototype: WebKit can drop navigator.mediaDevices and make a new one, and
+          // anything set on the object itself goes with it.
+          MediaDevices.prototype.getUserMedia = async () => {
             const context = new PageAudioContext()
             const tone = context.createOscillator()
             const microphone = context.createMediaStreamDestination()
