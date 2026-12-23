@@ -121,23 +121,22 @@ for (const theme of THEMES) {
         return
       }
       // The palette is then the visitor's own (Firefox's default Highlight on Canvas is only
-      // 2.94:1), so what counts is that the fill and the track are that contrasting pair.
+      // 2.94:1), so check the roles: a Highlight fill on a track of another colour. WebKit
+      // matches the media query but leaves the track unforced, so the track isn't named.
       const painted = await fills.evaluateAll((els) => {
         const probe = document.body.appendChild(document.createElement('div'))
         probe.style.setProperty('forced-color-adjust', 'none')
-        const system = (name: string): string => {
-          probe.style.backgroundColor = name
-          return getComputedStyle(probe).backgroundColor
-        }
-        const [highlight, canvas] = [system('Highlight'), system('Canvas')]
-        return els.map((fill) => ({
-          pairDiffers: highlight !== canvas,
-          fillIsHighlight: getComputedStyle(fill).backgroundColor === highlight,
-          trackIsCanvas: getComputedStyle(fill.parentElement!).backgroundColor === canvas,
-        }))
+        probe.style.backgroundColor = 'Highlight'
+        const highlight = getComputedStyle(probe).backgroundColor
+        return els.map((el) => {
+          const [fill, track] = [el, el.parentElement!].map(
+            (node) => getComputedStyle(node).backgroundColor,
+          )
+          return { fillIsHighlight: fill === highlight, trackDiffers: track !== fill }
+        })
       })
       for (const colours of painted) {
-        expect(colours).toEqual({ pairDiffers: true, fillIsHighlight: true, trackIsCanvas: true })
+        expect(colours).toEqual({ fillIsHighlight: true, trackDiffers: true })
       }
     })
   }
