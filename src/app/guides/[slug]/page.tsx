@@ -54,6 +54,7 @@ const ARTICLE_PROSE_CLASSES =
   '[&_h2]:mt-10 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-foreground ' +
   '[&_p]:mt-4 [&_p]:leading-relaxed [&_p]:text-muted-foreground ' +
   '[&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_ul]:text-muted-foreground ' +
+  '[&_ol]:mt-3 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_ol]:text-muted-foreground ' +
   '[&_table]:mt-4 [&_table]:block [&_table]:w-full [&_table]:overflow-x-auto [&_table]:text-sm [&_table]:text-muted-foreground ' +
   '[&_th]:border-b [&_th]:border-border [&_th]:pb-2 [&_th]:text-left [&_th]:text-foreground ' +
   '[&_td]:border-b [&_td]:border-border/40 [&_td]:py-2 ' +

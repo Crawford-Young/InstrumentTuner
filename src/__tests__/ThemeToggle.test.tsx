@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
+import { TunerApp } from '@/app/_components/TunerApp'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { TooltipProvider } from '@/lib/ui'
 
+const NAME = { name: 'Toggle color theme' }
 const mockSetTheme = vi.fn()
 let mockResolvedTheme: string | undefined = 'dark'
 
@@ -14,57 +17,62 @@ vi.mock('next-themes', () => ({
   }),
 }))
 
-function renderToggle() {
-  return render(
-    <TooltipProvider>
-      <ThemeToggle />
-    </TooltipProvider>,
-  )
-}
-
 describe('ThemeToggle', () => {
   beforeEach(() => {
     mockSetTheme.mockClear()
     mockResolvedTheme = 'dark'
   })
 
-  it('renders an accessible button with 44px touch target classes', () => {
-    renderToggle()
-    const button = screen.getByRole('button', { name: 'Toggle color theme' })
-    expect(button).toBeInTheDocument()
-    expect(button.className).toContain('min-h-11')
-    expect(button.className).toContain('min-w-11')
-    expect(button.className).toContain('focus-visible:ring-2')
-  })
-
-  it('switches from dark to light on click', async () => {
-    mockResolvedTheme = 'dark'
-    const user = userEvent.setup()
-    renderToggle()
-    await user.click(screen.getByRole('button', { name: 'Toggle color theme' }))
-    expect(mockSetTheme).toHaveBeenCalledWith('light')
-  })
-
-  it('switches from light to dark on click', async () => {
-    mockResolvedTheme = 'light'
-    const user = userEvent.setup()
-    renderToggle()
-    await user.click(screen.getByRole('button', { name: 'Toggle color theme' }))
-    expect(mockSetTheme).toHaveBeenCalledWith('dark')
-  })
-
-  it('shows sun icon in dark mode and moon icon in light mode', () => {
-    mockResolvedTheme = 'dark'
-    const { container, rerender } = renderToggle()
-    expect(container.querySelector('svg circle')).toBeInTheDocument()
-
-    mockResolvedTheme = 'light'
-    rerender(
-      <TooltipProvider>
-        <ThemeToggle />
-      </TooltipProvider>,
+  it('renders a named button with a 44px target on any pointer and a focus ring', () => {
+    render(<ThemeToggle />)
+    expect(screen.getByRole('button', NAME)).toHaveClass(
+      'min-h-11',
+      'min-w-11',
+      'focus-visible:ring-2',
+      'focus-visible:ring-ring',
     )
-    expect(container.querySelector('svg circle')).not.toBeInTheDocument()
-    expect(container.querySelector('svg path')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['dark', 'light'],
+    ['light', 'dark'],
+  ])('switches from %s to %s on click', async (from, to) => {
+    mockResolvedTheme = from
+    const user = userEvent.setup()
+    render(<ThemeToggle />)
+    await user.click(screen.getByRole('button', NAME))
+    expect(mockSetTheme).toHaveBeenCalledWith(to)
+  })
+
+  it('says what a press does in a tooltip on keyboard focus', async () => {
+    const user = userEvent.setup()
+    render(<ThemeToggle />)
+    await user.tab()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Switch to light theme')
+  })
+
+  it('hydrates server markup that did not know the theme', async () => {
+    mockResolvedTheme = undefined
+    const container = document.body.appendChild(document.createElement('div'))
+    container.innerHTML = renderToString(<ThemeToggle />)
+    expect(container.querySelector('button')).toHaveAccessibleName(NAME.name)
+
+    mockResolvedTheme = 'dark'
+    const onRecoverableError = vi.fn()
+    const root = await act(async () =>
+      hydrateRoot(container, <ThemeToggle />, { onRecoverableError }),
+    )
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    expect(container.querySelector('svg')).toBeInTheDocument()
+
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  it('toggles the theme from the app header', async () => {
+    const user = userEvent.setup()
+    render(<TunerApp />)
+    await user.click(screen.getByRole('button', NAME))
+    expect(mockSetTheme).toHaveBeenCalledWith('light')
   })
 })
