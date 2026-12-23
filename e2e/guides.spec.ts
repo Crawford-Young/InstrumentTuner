@@ -77,8 +77,9 @@ for (const { slug, tables, stringTables } of GUIDE_TABLES) {
 }
 
 // Padding on the cells keeps neighbouring columns apart. Measured on the text itself, since
-// the cell boxes always touch.
-const MIN_COLUMN_GAP_PX = 12
+// the cell boxes always touch. The smallest padding is 12px; WebKit rounds text widths, which
+// takes a fraction of a pixel off.
+const MIN_COLUMN_GAP_PX = 11.5
 const TABLE_WIDTHS = [320, 375, 1280] as const
 
 for (const { slug } of GUIDE_TABLES) {

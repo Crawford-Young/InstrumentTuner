@@ -5,10 +5,15 @@ import { guidePath } from '@/lib/guides'
 
 const selectedTab = (page: Page) => page.getByRole('tab', { selected: true })
 
+// WebKit logs this for every page served with a report-only policy that collects nothing,
+// which is what src/lib/csp.ts serves on purpose.
+const WEBKIT_CSP_NOTICE = "was delivered in report-only mode, but does not specify a 'report-to'"
+
 function collectConsoleErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text())
+    if (message.type() !== 'error' || message.text().includes(WEBKIT_CSP_NOTICE)) return
+    errors.push(message.text())
   })
   page.on('pageerror', (error) => errors.push(error.message))
   return errors
