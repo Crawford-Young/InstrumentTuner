@@ -1,16 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 
 import { setBrowserFontSize } from './support/browser-font-size'
+import { microphoneHearing } from './support/microphone'
 
 const TABS = ['Tuner', 'Note', 'Metronome', 'Duel']
+const A2_HZ = 110
 const LARGE_FONT_PX = 24
 const MAX_STEPS = 30
 
-test.use({
-  launchOptions: {
-    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
-  },
-})
+test.use(microphoneHearing(A2_HZ))
 
 async function openTab(page: Page, tab: string): Promise<void> {
   const trigger = page.getByRole('tab', { name: tab })
@@ -57,16 +55,20 @@ for (const { width, height, isMobile } of [
 }
 
 // Both stop buttons and large text make the tallest header that stays at the top.
-test('the tallest header does not cover the focused control either', async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 664 })
-  await setBrowserFontSize(page, LARGE_FONT_PX)
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Start microphone' }).click()
-  await openTab(page, 'Metronome')
-  await page.getByRole('button', { name: 'Start metronome' }).click()
-  await expect(page.getByRole('button', { name: /— stop$/ })).toHaveCount(2)
-  expect(await coveredOnTheWayUp(page)).toEqual([])
-})
+test(
+  'the tallest header does not cover the focused control either',
+  { tag: '@devtools' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 664 })
+    await setBrowserFontSize(page, LARGE_FONT_PX)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Start microphone' }).click()
+    await openTab(page, 'Metronome')
+    await page.getByRole('button', { name: 'Start metronome' }).click()
+    await expect(page.getByRole('button', { name: /— stop$/ })).toHaveCount(2)
+    expect(await coveredOnTheWayUp(page)).toEqual([])
+  },
+)
 
 test('moving between tabs with the arrow keys leaves the page where it was scrolled', async ({
   page,

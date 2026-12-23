@@ -28,6 +28,8 @@
 
 `.github/workflows/ci.yml` runs lint, typecheck, unit tests (100% coverage) + `pnpm audit --audit-level=high`, then build and Playwright e2e. `next build` fetches Geist from Google Fonts, so it needs network access to `fonts.googleapis.com`. CI runs Node 24 to match the Vercel project's production runtime (24.x); `engines.node >=22` resolves to the same major there.
 
+The e2e specs also run in WebKit and Firefox, one CI job each. Tests tagged `@devtools` (browser text size, dragged fingers) need Chromium's DevTools protocol, and Firefox leaves out the phone specs (`PHONE_SPECS` in `playwright.config.ts`) because Playwright can't emulate a phone there. `microphoneHearing(hz)` (`e2e/support/microphone.ts`) gives each browser a microphone; WebKit's is a generated stream, so its permission check isn't tested. This is WebKit on Linux, not Safari on an iPhone.
+
 `e2e/microphone.spec.ts` feeds Chromium a generated 110 Hz sine as a fake mic (`--use-file-for-fake-audio-capture`) and asserts the tuner detects A2 — the behavioural guard for the `microphone=(self)` Permissions-Policy.
 
 ## Hosting (GCP move)

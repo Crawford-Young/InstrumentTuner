@@ -25,7 +25,9 @@
     "lint": "eslint src e2e",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
-    "e2e": "playwright test",
+    "e2e": "playwright test --project=chromium",
+    "e2e:webkit": "playwright test --project=webkit",
+    "e2e:firefox": "playwright test --project=firefox",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

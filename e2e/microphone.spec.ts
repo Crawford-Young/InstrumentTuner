@@ -1,29 +1,18 @@
 import { test, expect, type Page } from '@playwright/test'
 
-import { writeSineWav } from './support/sine-wav'
+import { microphoneHearing } from './support/microphone'
 
 // Drives the real getUserMedia → AudioContext → pitch-detection path with a fake
 // microphone playing a steady A2 (110 Hz, the guitar's 5th string). Guards the
 // Permissions-Policy grant behaviourally, not just as a header string.
 const A2_HZ = 110
-const TONE_SECONDS = 2
 const DETECTION_TIMEOUT_MS = 10_000
 
-test.use({
-  launchOptions: {
-    args: [
-      '--use-fake-ui-for-media-stream',
-      '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-audio-capture=${writeSineWav(A2_HZ, TONE_SECONDS)}`,
-      '--autoplay-policy=no-user-gesture-required',
-    ],
-  },
-})
+test.use(microphoneHearing(A2_HZ))
 
 const detectedA2 = (page: Page) => page.getByText(/^Detected 1(09|10|11)\.\d Hz$/)
 
-test('starting the microphone detects a played A2', async ({ page, context }) => {
-  await context.grantPermissions(['microphone'])
+test('starting the microphone detects a played A2', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Start microphone' }).click()
 

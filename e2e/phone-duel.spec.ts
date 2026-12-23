@@ -63,20 +63,22 @@ for (const { width, height, fontSize } of [
   { width: 320, height: 568, fontSize: HUGE_FONT_PX },
   { width: 667, height: 331, fontSize: HUGE_FONT_PX },
 ]) {
-  test(`every new screen shows its heading below the header at ${width}x${height}, ${fontSize}px text`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height })
-    await setBrowserFontSize(page, fontSize)
-    await openDuel(page)
-    await playMatch(page, async (title) => {
-      await expect(heading(page)).toBeFocused()
-      const titleBox = (await heading(page).boundingBox())!
-      const header = (await page.locator('header').boundingBox())!
-      expect(titleBox.y, title).toBeGreaterThanOrEqual(header.y + header.height)
-      expect(titleBox.y + titleBox.height, title).toBeLessThanOrEqual(height)
-    })
-  })
+  test(
+    `every new screen shows its heading below the header at ${width}x${height}, ${fontSize}px text`,
+    { tag: '@devtools' },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await setBrowserFontSize(page, fontSize)
+      await openDuel(page)
+      await playMatch(page, async (title) => {
+        await expect(heading(page)).toBeFocused()
+        const titleBox = (await heading(page).boundingBox())!
+        const header = (await page.locator('header').boundingBox())!
+        expect(titleBox.y, title).toBeGreaterThanOrEqual(header.y + header.height)
+        expect(titleBox.y + titleBox.height, title).toBeLessThanOrEqual(height)
+      })
+    },
+  )
 }
 
 test('the page stays put when the new heading is already in view', async ({ page }) => {
@@ -102,26 +104,30 @@ for (const { width, fontSize } of [
   { width: 360, fontSize: LARGE_FONT_PX },
   { width: 320, fontSize: HUGE_FONT_PX },
 ]) {
-  test(`nothing is cut off at the side at ${width}px with ${fontSize}px text`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 664 })
-    await setBrowserFontSize(page, fontSize)
-    await openDuel(page)
-    await playMatch(page, async (title) => {
-      const { pageWidth, cutOff } = await page.evaluate(() => {
-        const controls = document.querySelectorAll('header :is(a, button), [role="tabpanel"] *')
-        const outside = [...controls].filter((el) => {
-          const card = el.closest('[role="tabpanel"] .rounded-2xl')
-          const { left, right } = (card ?? document.documentElement).getBoundingClientRect()
-          const box = el.getBoundingClientRect()
-          return box.left < left || box.right > right
+  test(
+    `nothing is cut off at the side at ${width}px with ${fontSize}px text`,
+    { tag: '@devtools' },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 664 })
+      await setBrowserFontSize(page, fontSize)
+      await openDuel(page)
+      await playMatch(page, async (title) => {
+        const { pageWidth, cutOff } = await page.evaluate(() => {
+          const controls = document.querySelectorAll('header :is(a, button), [role="tabpanel"] *')
+          const outside = [...controls].filter((el) => {
+            const card = el.closest('[role="tabpanel"] .rounded-2xl')
+            const { left, right } = (card ?? document.documentElement).getBoundingClientRect()
+            const box = el.getBoundingClientRect()
+            return box.left < left || box.right > right
+          })
+          return {
+            pageWidth: document.documentElement.scrollWidth,
+            cutOff: outside.map((el) => el.textContent),
+          }
         })
-        return {
-          pageWidth: document.documentElement.scrollWidth,
-          cutOff: outside.map((el) => el.textContent),
-        }
+        expect(cutOff, title).toEqual([])
+        expect(pageWidth, title).toBeLessThanOrEqual(width)
       })
-      expect(cutOff, title).toEqual([])
-      expect(pageWidth, title).toBeLessThanOrEqual(width)
-    })
-  })
+    },
+  )
 }
