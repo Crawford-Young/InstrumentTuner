@@ -126,7 +126,7 @@ async function filesOfHome(page: Page): Promise<string[]> {
   return [...new Set(urls.map((url) => url.replace(origin, '')))].sort()
 }
 
-/** A deploy as Vercel makes them: every file of the page has a new URL. */
+/** A deploy that changes every file of the page, so that each has a new URL. */
 async function deployNext(
   page: Page,
   site: Site,
@@ -158,6 +158,13 @@ async function unusedFont(page: Page): Promise<string> {
 
 async function pageScript(page: Page): Promise<string> {
   return withoutQuery((await filesOfHome(page)).find((path) => path.includes('.js'))!)
+}
+
+async function guideScript(page: Page): Promise<string> {
+  const home = await filesOfHome(page)
+  const html = await page.evaluate(async (path) => (await fetch(path)).text(), GUIDE)
+  const scripts = html.match(/\/_next\/static\/[\w./~-]+\.js/g) ?? []
+  return scripts.find((path) => !home.map(withoutQuery).includes(path))!
 }
 
 test.describe('after one visit, without a connection', () => {
@@ -286,6 +293,18 @@ test('a new deploy is shown at once and replaces the stored one', async ({ page,
   await expectWorksOffline(page, site, NEXT_HEADING)
 })
 
+test('a new deploy with the same files replaces only the page', async ({ page, site }) => {
+  await firstVisit(page, site)
+  const before = await stored(page)
+  await site.deploy('/', (html) => html.replaceAll(HEADING, NEXT_HEADING))
+
+  await page.goto(site.url)
+  await expect(heading(page)).toHaveText(NEXT_HEADING)
+  await saveIsOver(page)
+  expect(await stored(page)).toEqual(before)
+  await expectWorksOffline(page, site, NEXT_HEADING)
+})
+
 test('the page does not wait until it is stored', async ({ page, site }) => {
   await firstVisit(page, site)
   const font = await unusedFont(page)
@@ -325,15 +344,16 @@ test('two visits at once do not remove each other’s files', async ({ page, sit
 
 test.describe('a deploy that cannot be stored whole leaves the stored one as it was', () => {
   const failures = [
-    ['a script is missing', pageScript, 404],
-    ['a font is missing', unusedFont, 404],
-    ['a font is redirected', unusedFont, 302],
-    ['some page comes instead of a script', pageScript, 200],
-    ['some page comes instead of a font', unusedFont, 200],
-    ['a font never arrives', unusedFont, undefined],
+    ['a script is missing', pageScript, 404, 'text/html'],
+    ['a font is missing', unusedFont, 404, 'text/html'],
+    ['a font is redirected', unusedFont, 302, 'text/html'],
+    ['some page comes instead of a script', pageScript, 200, 'text/html'],
+    ['some page comes instead of a font', unusedFont, 200, 'text/html'],
+    ['plain text comes instead of a script', pageScript, 200, 'text/plain'],
+    ['a font never arrives', unusedFont, undefined, undefined],
   ] as const
 
-  for (const [name, pickFile, status] of failures) {
+  for (const [name, pickFile, status, type] of failures) {
     test(name, async ({ page, site }) => {
       await firstVisit(page, site)
       const before = await stored(page)
@@ -341,10 +361,7 @@ test.describe('a deploy that cannot be stored whole leaves the stored one as it 
       await deployNext(page, site)
       site.answer(file, (response) => {
         if (status === undefined) response.destroy()
-        else
-          response
-            .writeHead(status, { location: '/icon-192.png', 'content-type': 'text/html' })
-            .end()
+        else response.writeHead(status, { location: '/icon-192.png', 'content-type': type }).end()
       })
 
       await page.goto(site.url)
@@ -466,17 +483,32 @@ test('a new worker that cannot store the page leaves the old one in charge', asy
   await expectWorksOffline(page, site, HEADING)
 })
 
-test('a slow page is waited for when none is stored', async ({ page, site }) => {
-  const beginLimitMs = 500
-  await site.deploy('/sw.js', (source) =>
-    source.replace(/(BEGIN_LIMIT_MS = )[\d_]+/, `$1${beginLimitMs}`),
+const PAGE_BEGIN_LIMIT_MS = 500
+
+/** The page's other limit stays at 30 seconds, so a test that needs it runs out of time. */
+const shortenPageBegin = (site: Site): Promise<void> =>
+  site.deploy('/sw.js', (source) =>
+    source.replace(/(const BEGIN_LIMIT_MS = )[\d_]+/, `$1${PAGE_BEGIN_LIMIT_MS}`),
   )
+
+test('the stored page is shown when the new one does not begin', async ({ page, site }) => {
+  await shortenPageBegin(site)
+  await firstVisit(page, site)
+  await deployNext(page, site)
+  site.answer('/', () => undefined)
+  await page.goto(site.url, { timeout: PAGE_BEGIN_LIMIT_MS * 20 })
+  await expect(heading(page)).toHaveText(HEADING)
+  await openTab(page, 'Metronome')
+})
+
+test('a slow page is waited for when none is stored', async ({ page, site }) => {
+  await shortenPageBegin(site)
   await firstVisit(page, site)
   await page.evaluate((name) => caches.delete(name), CACHE)
   site.answer('/', (response) => {
     setTimeout(
       () => response.writeHead(200, { 'content-type': 'text/html' }).end('<h2>Late</h2>'),
-      beginLimitMs * 4,
+      PAGE_BEGIN_LIMIT_MS * 4,
     )
   })
   await page.goto(site.url)
@@ -536,7 +568,8 @@ test.describe('a request that never gets an answer', () => {
 
   test.beforeEach(async ({ page, site }) => {
     await site.deploy('/sw.js', (source) =>
-      source.replace(/(?<!INSTALL)(_LIMIT_MS = )[\d_]+/g, `$1${SHORT_LIMIT_MS}`),
+      // A file that has begun may take its time, and these tests must not depend on that limit.
+      source.replace(/(?<!INSTALL|FILE)(_LIMIT_MS = )[\d_]+/g, `$1${SHORT_LIMIT_MS}`),
     )
     await firstVisit(page, site)
     await deployNext(page, site)
@@ -547,13 +580,6 @@ test.describe('a request that never gets an answer', () => {
     await expect(page.goto(site.url, { timeout: SHORT_LIMIT_MS / 2 })).rejects.toThrow()
     await page.goto('about:blank')
   }
-
-  test('for the page: the stored one is shown', async ({ page, site }) => {
-    site.answer('/', stalled)
-    await page.goto(site.url)
-    await expect(heading(page)).toHaveText(HEADING)
-    await openTab(page, 'Metronome')
-  })
 
   test('for the page: the next visit is not held up', async ({ page, site }) => {
     site.answer('/', stalled)
@@ -585,7 +611,17 @@ test.describe('a request that never gets an answer', () => {
     await expectSwitchWorks(page, site)
   })
 
-  test('for a file: the switch still works', async ({ page, site }) => {
+  test('for a script of a guide: the switch still works', async ({ page, site }) => {
+    // One the home page does not need, so that the worker does not ask for it on its own.
+    const script = await guideScript(page)
+    site.answer(script, stalled)
+    await page.goto(`${site.url}${GUIDE}`, { waitUntil: 'commit' })
+    await expect.poll(() => site.asked.map(withoutQuery)).toContain(script)
+    site.stopAnswering(script)
+    await expectSwitchWorks(page, site)
+  })
+
+  test('for a file only the worker asks for: the switch still works', async ({ page, site }) => {
     const font = await unusedFont(page)
     site.answer(font, stalled)
     await page.goto(site.url)
