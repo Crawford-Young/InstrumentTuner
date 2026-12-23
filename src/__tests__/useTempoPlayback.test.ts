@@ -1,4 +1,5 @@
 // src/__tests__/useTempoPlayback.test.ts
+import { Activity, createElement, type ReactNode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useTempoPlayback } from '@/hooks/useTempoPlayback'
@@ -10,6 +11,7 @@ function makeMockCtx() {
       return mockCurrentTime
     },
     state: 'running' as AudioContextState,
+    sampleRate: 48000,
     destination: {},
     resume: vi.fn().mockResolvedValue(undefined),
     createOscillator: vi.fn(() => ({
@@ -61,8 +63,8 @@ describe('useTempoPlayback', () => {
     expect(mockCtx.createOscillator).toHaveBeenCalledTimes(8)
   })
 
-  it('resumes a suspended context', () => {
-    mockCtx.state = 'suspended' as AudioContextState
+  it.each(['suspended', 'interrupted'] as const)('resumes a context that is %s', (state) => {
+    mockCtx.state = state
     const { result } = renderHook(() => useTempoPlayback())
     act(() => result.current.play(120, 4))
     expect(mockCtx.resume).toHaveBeenCalled()
@@ -91,8 +93,9 @@ describe('useTempoPlayback silencing', () => {
   it('unmount silences the remaining clicks and closes the context', () => {
     const { result, unmount } = renderHook(() => useTempoPlayback())
     act(() => result.current.play(120, 4))
+    mockCurrentTime = 0.2
     unmount()
-    expect([0, 1, 2, 3].map(isCancelled)).toEqual([true, true, true, true])
+    expect([0, 1, 2, 3].map(isCancelled)).toEqual([false, true, true, true])
     act(() => {
       vi.runAllTimers()
     })
@@ -114,5 +117,19 @@ describe('useTempoPlayback silencing', () => {
     act(() => result.current.play(120, 4))
     expect(mockCtx.createOscillator).toHaveBeenCalledTimes(4)
     expect(mockCtx.close).not.toHaveBeenCalled()
+  })
+
+  it('plays on a new context after its effects re-run on a kept component', () => {
+    let mode: 'visible' | 'hidden' = 'visible'
+    const wrapper = (props: { readonly children: ReactNode }) =>
+      createElement(Activity, { ...props, mode })
+    const { result, rerender } = renderHook(() => useTempoPlayback(), { wrapper })
+    act(() => result.current.play(120, 4))
+    mode = 'hidden'
+    rerender()
+    mode = 'visible'
+    rerender()
+    act(() => result.current.play(120, 4))
+    expect(AudioContext).toHaveBeenCalledTimes(2)
   })
 })

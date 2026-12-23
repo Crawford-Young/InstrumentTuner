@@ -1,14 +1,80 @@
-import { describe, it, expect, vi } from 'vitest'
+import { StrictMode } from 'react'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
-import { mockAudioContext, mockMediaStream } from '@/test/setup'
+import {
+  mockAnalyserNode,
+  mockAudioContext,
+  mockMediaStream,
+  mockMediaStreamSource,
+} from '@/test/setup'
+
+interface FrameQueue {
+  /** Runs every animation frame requested so far, as the browser would at `time`. */
+  readonly run: (time: number) => void
+}
+
+function queueFrames(): FrameQueue {
+  const pending = new Map<number, FrameRequestCallback>()
+  let nextId = 1
+  vi.mocked(requestAnimationFrame).mockImplementation((callback) => {
+    pending.set(nextId, callback)
+    return nextId++
+  })
+  vi.mocked(cancelAnimationFrame).mockImplementation((id) => {
+    pending.delete(id)
+  })
+  return {
+    run: (time) => {
+      const due = [...pending.values()]
+      pending.clear()
+      due.forEach((callback) => callback(time))
+    },
+  }
+}
+
+interface FakeStream {
+  readonly stream: MediaStream
+  readonly stopTrack: ReturnType<typeof vi.fn>
+  readonly unplug: () => void
+}
+
+function fakeStream(): FakeStream {
+  const stopTrack = vi.fn()
+  const track = Object.assign(new EventTarget(), { stop: stopTrack })
+  return {
+    stream: { getTracks: () => [track] } as unknown as MediaStream,
+    stopTrack,
+    unplug: () => act(() => void track.dispatchEvent(new Event('ended'))),
+  }
+}
+
+interface PendingPrompt {
+  readonly allow: (stream: MediaStream) => Promise<void>
+  readonly deny: () => Promise<void>
+}
+
+// Leaves the next getUserMedia call waiting, like an unanswered permission prompt.
+function holdPrompt(): PendingPrompt {
+  const { promise, resolve, reject } = Promise.withResolvers<MediaStream>()
+  vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValueOnce(promise)
+  return {
+    allow: (stream) => act(async () => resolve(stream)),
+    deny: () => act(async () => reject(new DOMException('Denied', 'NotAllowedError'))),
+  }
+}
+
+afterEach(() => {
+  vi.mocked(requestAnimationFrame).mockImplementation(() => 1)
+  vi.mocked(cancelAnimationFrame).mockImplementation(() => undefined)
+  mockAudioContext.state = 'running'
+})
 
 describe('useAudioAnalyzer', () => {
   it('starts with isRunning false, no error, and null data', () => {
     const { result } = renderHook(() => useAudioAnalyzer())
     expect(result.current.isRunning).toBe(false)
     expect(result.current.error).toBeNull()
-    expect(result.current.frequencyData).toBeNull()
     expect(result.current.timeDomainData).toBeNull()
   })
 
@@ -45,6 +111,15 @@ describe('useAudioAnalyzer', () => {
       await result.current.start()
     })
     expect(mockAudioContext.createAnalyser).toHaveBeenCalled()
+    expect(mockAnalyserNode.fftSize).toBe(8192)
+  })
+
+  it('connects the microphone straight to the analyser, with no filter between', async () => {
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    expect(mockMediaStreamSource.connect.mock.calls).toEqual([[mockAnalyserNode]])
   })
 
   it('sets error to denied when getUserMedia throws NotAllowedError', async () => {
@@ -132,16 +207,17 @@ describe('useAudioAnalyzer', () => {
     expect(result.current.error).toBe('suspended')
   })
 
-  it('sets isRunning false, frequencyData null, and timeDomainData null after stop()', async () => {
+  it('forgets everything about the microphone after stop()', async () => {
+    const frames = queueFrames()
     const { result } = renderHook(() => useAudioAnalyzer())
     await act(async () => {
       await result.current.start()
     })
+    act(() => frames.run(0))
     act(() => {
       result.current.stop()
     })
     expect(result.current.isRunning).toBe(false)
-    expect(result.current.frequencyData).toBeNull()
     expect(result.current.timeDomainData).toBeNull()
   })
 
@@ -216,9 +292,9 @@ describe('useAudioAnalyzer', () => {
     expect(result.current.error).toBeNull()
   })
 
-  it('resumes AudioContext when state is suspended', async () => {
+  it.each(['suspended', 'interrupted'] as const)('resumes a context that is %s', async (state) => {
     const originalState = mockAudioContext.state
-    ;(mockAudioContext as { state: AudioContextState }).state = 'suspended'
+    ;(mockAudioContext as { state: AudioContextState }).state = state
     const { result } = renderHook(() => useAudioAnalyzer())
     await act(async () => {
       await result.current.start()
@@ -227,7 +303,7 @@ describe('useAudioAnalyzer', () => {
     ;(mockAudioContext as { state: AudioContextState }).state = originalState
   })
 
-  it('loop fills frequencyData and timeDomainData when refs are populated', async () => {
+  it('loop fills timeDomainData when refs are populated', async () => {
     let capturedCallback: FrameRequestCallback | null = null
     ;(global.requestAnimationFrame as ReturnType<typeof vi.fn>).mockImplementationOnce(
       (cb: FrameRequestCallback) => {
@@ -244,7 +320,6 @@ describe('useAudioAnalyzer', () => {
     act(() => {
       capturedCallback?.(0)
     })
-    expect(result.current.frequencyData).not.toBeNull()
     expect(result.current.timeDomainData).not.toBeNull()
   })
 
@@ -270,8 +345,7 @@ describe('useAudioAnalyzer', () => {
     act(() => {
       capturedCallback?.(0)
     })
-    // After the early return the state should remain null (no setFrequencyData/setTimeDomainData call)
-    expect(result.current.frequencyData).toBeNull()
+    // After the early return the state should remain null (no setTimeDomainData call)
     expect(result.current.timeDomainData).toBeNull()
   })
 
@@ -368,5 +442,264 @@ describe('useAudioAnalyzer', () => {
     expect(result.current.error).toBe('suspended')
     const track = mockMediaStream.getTracks()[0]
     expect(track.stop).toHaveBeenCalled()
+  })
+})
+
+describe('useAudioAnalyzer sampling', () => {
+  it('hands over new samples on every animation frame', async () => {
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    const SCREEN_HZ = 144
+    const buffers = new Set<Float32Array>()
+    for (let frame = 0; frame < SCREEN_HZ; frame++) {
+      act(() => frames.run((frame * 1000) / SCREEN_HZ))
+      buffers.add(result.current.timeDomainData!)
+    }
+    expect(buffers.size).toBe(SCREEN_HZ)
+  })
+
+  it('runs one loop, not two, when the prompt is answered while the tab is hidden', async () => {
+    const setHidden = (hidden: boolean) =>
+      act(() => {
+        Object.defineProperty(document, 'hidden', {
+          value: hidden,
+          writable: true,
+          configurable: true,
+        })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    setHidden(true)
+    await act(async () => {
+      await result.current.start()
+    })
+    setHidden(false)
+    const requestsBefore = vi.mocked(requestAnimationFrame).mock.calls.length
+    act(() => frames.run(0))
+    expect(vi.mocked(requestAnimationFrame).mock.calls.length - requestsBefore).toBe(1)
+  })
+})
+
+describe('useAudioAnalyzer microphone ownership', () => {
+  it('opens one microphone when Start is pressed twice before the prompt is answered', async () => {
+    const prompt = holdPrompt()
+    const { stream, stopTrack } = fakeStream()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    act(() => {
+      void result.current.start()
+      void result.current.start()
+    })
+    await prompt.allow(stream)
+
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1)
+    expect(result.current.isRunning).toBe(true)
+    act(() => result.current.stop())
+    expect(stopTrack).toHaveBeenCalled()
+  })
+
+  it.each(['stop', 'unmount'] as const)(
+    'releases a microphone granted after %s and does not start listening',
+    async (ending) => {
+      const prompt = holdPrompt()
+      const { stream, stopTrack } = fakeStream()
+      const { result, unmount } = renderHook(() => useAudioAnalyzer())
+      act(() => {
+        void result.current.start()
+      })
+      if (ending === 'stop') act(() => result.current.stop())
+      else unmount()
+      await prompt.allow(stream)
+
+      expect(stopTrack).toHaveBeenCalled()
+      expect(AudioContext).not.toHaveBeenCalled()
+      expect(result.current.isRunning).toBe(false)
+    },
+  )
+
+  it('keeps the second microphone when an abandoned first prompt is answered late', async () => {
+    const firstPrompt = holdPrompt()
+    const secondPrompt = holdPrompt()
+    const abandoned = fakeStream()
+    const wanted = fakeStream()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    act(() => {
+      void result.current.start()
+      result.current.stop()
+      void result.current.start()
+    })
+    await secondPrompt.allow(wanted.stream)
+    await firstPrompt.allow(abandoned.stream)
+
+    expect(abandoned.stopTrack).toHaveBeenCalled()
+    expect(wanted.stopTrack).not.toHaveBeenCalled()
+    expect(result.current.isRunning).toBe(true)
+  })
+
+  it('shows no error when a prompt is refused after stop', async () => {
+    const prompt = holdPrompt()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    act(() => {
+      void result.current.start()
+      result.current.stop()
+    })
+    await prompt.deny()
+    expect(result.current.error).toBeNull()
+  })
+
+  it('does not start listening when stopped while the audio context is resuming', async () => {
+    const frames = queueFrames()
+    const resuming = Promise.withResolvers<void>()
+    mockAudioContext.state = 'suspended'
+    mockAudioContext.resume.mockReturnValueOnce(resuming.promise)
+    const { stream, stopTrack } = fakeStream()
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(stream)
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      void result.current.start()
+    })
+    mockAudioContext.state = 'running'
+    act(() => result.current.stop())
+    await act(async () => resuming.resolve())
+    act(() => frames.run(0))
+
+    expect(stopTrack).toHaveBeenCalled()
+    expect(mockAudioContext.close).toHaveBeenCalled()
+    expect(result.current.isRunning).toBe(false)
+    expect(result.current.timeDomainData).toBeNull()
+  })
+
+  it.each(['suspended', 'interrupted'] as const)(
+    'can be stopped and started again when a context that is %s never resumes',
+    async (state) => {
+      mockAudioContext.state = state
+      mockAudioContext.resume.mockReturnValueOnce(new Promise(() => undefined))
+      const stuck = fakeStream()
+      const fresh = fakeStream()
+      vi.mocked(navigator.mediaDevices.getUserMedia)
+        .mockResolvedValueOnce(stuck.stream)
+        .mockResolvedValueOnce(fresh.stream)
+      const { result } = renderHook(() => useAudioAnalyzer())
+      await act(async () => {
+        void result.current.start()
+      })
+      // The microphone is open, so the button has to say Stop.
+      expect(result.current.isRunning).toBe(true)
+
+      act(() => result.current.stop())
+      expect(stuck.stopTrack).toHaveBeenCalled()
+      expect(result.current.isRunning).toBe(false)
+
+      mockAudioContext.state = 'running'
+      await act(async () => {
+        await result.current.start()
+      })
+      expect(fresh.stopTrack).not.toHaveBeenCalled()
+      expect(result.current.isRunning).toBe(true)
+    },
+  )
+
+  it('closes the microphone and says so when the audio context refuses to start', async () => {
+    mockAudioContext.state = 'suspended'
+    mockAudioContext.resume.mockRejectedValueOnce(new DOMException('No', 'InvalidStateError'))
+    const { stream, stopTrack } = fakeStream()
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(stream)
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+
+    expect(stopTrack).toHaveBeenCalled()
+    expect(result.current.isRunning).toBe(false)
+    expect(result.current.error).toBe('suspended')
+  })
+
+  it('starts when the user allows the microphone after first denying it', async () => {
+    const prompt = holdPrompt()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      void result.current.start()
+    })
+    await prompt.deny()
+    expect(result.current.error).toBe('denied')
+
+    await act(async () => {
+      await result.current.start()
+    })
+
+    expect(result.current.isRunning).toBe(true)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('stops and asks for a microphone when the one in use is unplugged', async () => {
+    const { stream, unplug } = fakeStream()
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(stream)
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    unplug()
+
+    expect(result.current.isRunning).toBe(false)
+    expect(result.current.error).toBe('no-input')
+    expect(mockAudioContext.close).toHaveBeenCalled()
+  })
+
+  it('starts under StrictMode, which mounts, unmounts and mounts again', async () => {
+    const { result } = renderHook(() => useAudioAnalyzer(), { wrapper: StrictMode })
+    await act(async () => {
+      await result.current.start()
+    })
+    expect(result.current.isRunning).toBe(true)
+  })
+})
+
+describe('useAudioAnalyzer when the audio context is interrupted', () => {
+  it.each(['suspended', 'interrupted'] as const)(
+    'drops the last reading while %s, and reads again once the browser allows it',
+    async (state) => {
+      const frames = queueFrames()
+      const { result } = renderHook(() => useAudioAnalyzer())
+      await act(async () => {
+        await result.current.start()
+      })
+      act(() => frames.run(0))
+      expect(result.current.timeDomainData).not.toBeNull()
+
+      mockAudioContext.state = state
+      mockAudioContext.resume.mockRejectedValueOnce(new DOMException('No', 'InvalidStateError'))
+      await act(async () => frames.run(100))
+      expect(result.current.timeDomainData).toBeNull()
+      expect(result.current.isRunning).toBe(true)
+      expect(mockAudioContext.resume).toHaveBeenCalledTimes(1)
+
+      // The browser refused, so it is asked again.
+      await act(async () => frames.run(200))
+      expect(result.current.timeDomainData).toBeNull()
+      expect(mockAudioContext.resume).toHaveBeenCalledTimes(2)
+
+      mockAudioContext.state = 'running'
+      act(() => frames.run(300))
+      expect(result.current.timeDomainData).not.toBeNull()
+    },
+  )
+
+  it('reads once a context that was slow to start is running', async () => {
+    const frames = queueFrames()
+    mockAudioContext.state = 'suspended'
+    mockAudioContext.resume.mockReturnValueOnce(new Promise(() => undefined))
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      void result.current.start()
+    })
+    act(() => frames.run(0))
+    expect(result.current.timeDomainData).toBeNull()
+
+    mockAudioContext.state = 'running'
+    act(() => frames.run(100))
+    expect(result.current.timeDomainData).not.toBeNull()
   })
 })

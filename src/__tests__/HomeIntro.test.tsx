@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 
 import { HomeIntro, INTRO_GUIDE_SLUGS } from '@/components/HomeIntro'
 import { GUIDES } from '@/lib/guides'
+import { INSTRUMENTS } from '@/lib/instruments'
 
 describe('HomeIntro', () => {
   it('introduces the site under its own heading', () => {
@@ -14,6 +15,14 @@ describe('HomeIntro', () => {
       }),
     ).toBeInTheDocument()
     expect(screen.getByText(/never recorded or sent to a server/)).toBeInTheDocument()
+  })
+
+  it('names the alternate tunings the picker offers', () => {
+    render(<HomeIntro />)
+    const intro = screen.getByRole('region').textContent!.toLowerCase()
+    for (const { name } of INSTRUMENTS) {
+      expect(intro).toContain(name.toLowerCase().replace('ukulele low g', 'ukulele in low g'))
+    }
   })
 
   it('links the three starter guides by title to their pages', () => {

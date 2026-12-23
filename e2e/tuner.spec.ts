@@ -24,7 +24,7 @@ test.describe('InstrumentTuner', () => {
     await page.getByRole('tab', { name: 'Tuner' }).click()
     await page.getByRole('combobox', { name: /instrument/i }).click()
     await expect(page.getByRole('option', { name: 'Guitar' })).toBeVisible()
-    await expect(page.getByRole('option', { name: 'Ukulele' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Ukulele', exact: true })).toBeVisible()
   })
 
   test('tuner gauge is present in Tuner tab', async ({ page }) => {

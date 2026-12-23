@@ -15,7 +15,7 @@ const LABELS = ['P1', 'P2'] as const
 
 export function DuelHud({ players, activePlayer, startingHp }: DuelHudProps): ReactElement {
   return (
-    <div className="grid w-full grid-cols-2 gap-3">
+    <div className="grid w-full grid-cols-2 gap-3 [@media(max-width:13em)]:grid-cols-1">
       {players.map((player, i) => {
         const isActive = activePlayer === i
         return (

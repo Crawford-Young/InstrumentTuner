@@ -2,7 +2,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef } from 'react'
-import { closeAfterClicks, scheduleClick, type ClickHandle } from '@/lib/audio/click'
+import { closeAfterClicks, resumeContext, scheduleClick, type ClickHandle } from '@/lib/audio/click'
+import { secondsPerBeat } from '@/lib/tempo'
 
 export interface TempoPlayback {
   /** Play `beats` clicks at `bpm`, first beat accented. */
@@ -23,7 +24,8 @@ export function useTempoPlayback(): TempoPlayback {
       silence()
       if (!contextRef.current) return
       closeAfterClicks(contextRef.current)
-      // A closed context cannot be restarted; StrictMode remounts with these same refs.
+      // Effects can re-run on a kept component (Fast Refresh, <Activity>), and a closed context
+      // cannot be restarted.
       contextRef.current = null
     },
     [silence],
@@ -33,12 +35,13 @@ export function useTempoPlayback(): TempoPlayback {
     (bpm: number, beats: number) => {
       if (!contextRef.current) contextRef.current = new AudioContext()
       const ctx = contextRef.current
-      if (ctx.state === 'suspended') ctx.resume()
+      resumeContext(ctx)
 
       silence()
-      const interval = 60 / bpm
+      const firstBeat = ctx.currentTime
       for (let i = 0; i < beats; i++) {
-        clicksRef.current.push(scheduleClick(ctx, ctx.currentTime + i * interval, i === 0))
+        const time = firstBeat + i * secondsPerBeat(bpm)
+        clicksRef.current.push(scheduleClick(ctx, time, i === 0))
       }
     },
     [silence],
