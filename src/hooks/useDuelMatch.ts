@@ -118,7 +118,8 @@ export interface DuelMatch {
 /**
  * The whole match, including how far the turn in progress has got. Call it above the Duel tab:
  * the tab unmounts when it is left, and a turn must not get its listens back that way.
- * It also survives leaving the page by a link, but not a reload.
+ * It also survives leaving the page by a Next link, but not a reload. The links in a guide's text
+ * are plain ones, which load the page again: that keeps the ad script off the tuner.
  * Taps are not kept: time spent away would count as a gap between two of them.
  */
 export function useDuelMatch(rng: () => number = Math.random): DuelMatch {
