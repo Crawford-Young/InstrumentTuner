@@ -75,7 +75,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
 
   const start = useCallback(async () => {
     // resume() may never settle; pressing Start again then has to begin afresh.
-    if (contextRef.current?.state === 'suspended') stop()
+    if (contextRef.current && contextRef.current.state !== 'running') stop()
     if (attemptRef.current !== null) return
     setError(null)
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -106,7 +106,8 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
       const context = new AudioContext()
       contextRef.current = context
 
-      if (context.state === 'suspended') {
+      // 'suspended', or 'interrupted' on iOS after a phone call.
+      if (context.state !== 'running') {
         await context.resume()
         if (attemptRef.current !== attempt) return
       }

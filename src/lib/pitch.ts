@@ -20,6 +20,17 @@ const OVERALL_MARGIN = 0.03
 
 const OCTAVE_TOLERANCE = 0.05 // how far from exactly twice the lag still counts as twice
 
+// A note fading into hum. The hum repeats worse at the note's period than at twice that, so the
+// buffer alone comes to favour the octave below. But the hum's share stays the same size, while a
+// new note an octave down brings its own. So a period is kept once this many buffers in a row have
+// repeated it, for as long as what fails to repeat hasn't grown past this factor.
+// The count has to outlast the ~4 buffers that straddle two notes and can misread the new one; a
+// jump in level, faster than any string fades, starts it again.
+const HOLD_AFTER_REPEATS = 4
+const HOLD_MAX_GROWTH = 2
+const LEVEL_JUMP = 1.7 // ratio of mean powers between two buffers
+const SAME_NOTE_CENTS = 60
+
 // Added to every difference value, relative to signal energy. Keeps the rounding residue
 // of a constant signal (DC) from looking like a perfect period.
 const DIFFERENCE_FLOOR = 1e-9
@@ -41,6 +52,22 @@ export function findClosestNote(pitch: number): NoteResult {
 
 export function centDeviation(detectedFreq: number, targetFreq: number): number {
   return 1200 * Math.log2(detectedFreq / targetFreq)
+}
+
+/** One buffer's reading, with what the next one needs in order to hold on to it. */
+interface Reading {
+  readonly freq: number
+  /** Mean power of the analysed samples. */
+  readonly power: number
+  /** Power of what fails to repeat a period later; the lowest since the note began. */
+  readonly residual: number
+  /** How many buffers in a row have repeated this note without a jump in level. */
+  readonly repeats: number
+}
+
+/** The last reading. A caller that follows a note passes the same one in with every buffer. */
+export interface PitchMemory {
+  current: Reading | null
 }
 
 interface Dip {
@@ -201,13 +228,54 @@ function isPeriod(dip: Dip, dips: readonly Dip[]): boolean {
   return dip.depth <= octaveBelow.depth + octaveMargin
 }
 
+function meanPower(samples: Float32Array, window: number): number {
+  let energy = 0
+  for (let i = 0; i < window; i++) energy += samples[i] * samples[i]
+  return energy / window
+}
+
+function residualPower(samples: Float32Array, window: number, lag: number): number {
+  let energy = 0
+  for (let i = 0; i < window; i++) energy += (samples[i] - samples[i + lag]) ** 2
+  return energy / window
+}
+
+function repeatsNote(reading: Reading, last: Reading | null): last is Reading {
+  if (!last) return false
+  const levelRatio = Math.max(reading.power / last.power, last.power / reading.power)
+  const cents = Math.abs(centDeviation(reading.freq, last.freq))
+  return cents < SAME_NOTE_CENTS && levelRatio < LEVEL_JUMP
+}
+
+function isHeld(reading: Reading, last: Reading | null): boolean {
+  return (
+    repeatsNote(reading, last) &&
+    last.repeats >= HOLD_AFTER_REPEATS &&
+    reading.residual <= last.residual * HOLD_MAX_GROWTH
+  )
+}
+
+function continueFrom(reading: Reading, last: Reading | null): Reading {
+  if (!repeatsNote(reading, last)) return reading
+  const residual = Math.min(reading.residual, last.residual)
+  return { ...reading, residual, repeats: last.repeats + 1 }
+}
+
 /**
  * Pitch of the newest part of the buffer, or null when there is no clear note.
  *
  * The octave comes from this buffer alone: the shortest lag that repeats about as well as
- * twice that lag. Favouring the previous note instead locks leaps onto the wrong octave.
+ * twice that lag. With a memory, the last reading may also stand against the octave below while
+ * it fades. It never stands against a shorter lag: that locks leaps up onto the wrong octave.
  */
-export function detectPitchYIN(buffer: Float32Array, sampleRate: number): number | null {
+export function detectPitchYIN(
+  buffer: Float32Array,
+  sampleRate: number,
+  memory: PitchMemory = { current: null },
+): number | null {
+  const last = memory.current
+  memory.current = null
+
   const minLag = Math.floor(sampleRate / MAX_PITCH_HZ)
   const maxLag = longestLag(sampleRate)
   // Above 192 kHz the largest browser buffer is shorter than the usual window.
@@ -216,12 +284,19 @@ export function detectPitchYIN(buffer: Float32Array, sampleRate: number): number
 
   // Analyse the NEWEST samples — index 0 is oldest, buffer.length-1 is newest.
   const samples = buffer.subarray(buffer.length - window - maxLag)
+  const power = meanPower(samples, window)
+  if (Math.sqrt(power) < RMS_THRESHOLD) return null
 
-  let energy = 0
-  for (let i = 0; i < window; i++) energy += samples[i] * samples[i]
-  if (Math.sqrt(energy / window) < RMS_THRESHOLD) return null
+  const readingAt = ({ lag }: Dip): Reading => ({
+    freq: sampleRate / lag,
+    power,
+    residual: residualPower(samples, window, Math.round(lag)),
+    repeats: 0,
+  })
 
   const dips = findDips(normalisedDifference(samples, window, maxLag), minLag, maxLag)
-  const period = dips.find((dip) => isPeriod(dip, dips))
-  return period ? sampleRate / period.lag : null
+  const period = dips.find((dip) => isHeld(readingAt(dip), last) || isPeriod(dip, dips))
+  if (!period) return null
+  memory.current = continueFrom(readingAt(period), last)
+  return memory.current.freq
 }

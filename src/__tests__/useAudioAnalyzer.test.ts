@@ -355,9 +355,9 @@ describe('useAudioAnalyzer', () => {
     expect(result.current.error).toBeNull()
   })
 
-  it('resumes AudioContext when state is suspended', async () => {
+  it.each(['suspended', 'interrupted'] as const)('resumes a context that is %s', async (state) => {
     const originalState = mockAudioContext.state
-    ;(mockAudioContext as { state: AudioContextState }).state = 'suspended'
+    ;(mockAudioContext as { state: AudioContextState }).state = state
     const { result } = renderHook(() => useAudioAnalyzer())
     await act(async () => {
       await result.current.start()
@@ -635,29 +635,32 @@ describe('useAudioAnalyzer microphone ownership', () => {
     expect(result.current.isRunning).toBe(false)
   })
 
-  it('starts afresh on a second press when the audio context never resumes', async () => {
-    mockAudioContext.state = 'suspended'
-    mockAudioContext.resume.mockReturnValueOnce(new Promise(() => undefined))
-    const stuck = fakeStream()
-    const fresh = fakeStream()
-    vi.mocked(navigator.mediaDevices.getUserMedia)
-      .mockResolvedValueOnce(stuck.stream)
-      .mockResolvedValueOnce(fresh.stream)
-    const { result } = renderHook(() => useAudioAnalyzer())
-    await act(async () => {
-      void result.current.start()
-    })
-    expect(result.current.isRunning).toBe(false)
+  it.each(['suspended', 'interrupted'] as const)(
+    'starts afresh on a second press when a context that is %s never resumes',
+    async (state) => {
+      mockAudioContext.state = state
+      mockAudioContext.resume.mockReturnValueOnce(new Promise(() => undefined))
+      const stuck = fakeStream()
+      const fresh = fakeStream()
+      vi.mocked(navigator.mediaDevices.getUserMedia)
+        .mockResolvedValueOnce(stuck.stream)
+        .mockResolvedValueOnce(fresh.stream)
+      const { result } = renderHook(() => useAudioAnalyzer())
+      await act(async () => {
+        void result.current.start()
+      })
+      expect(result.current.isRunning).toBe(false)
 
-    await act(async () => {
-      await result.current.start()
-    })
-    mockAudioContext.state = 'running'
+      await act(async () => {
+        await result.current.start()
+      })
+      mockAudioContext.state = 'running'
 
-    expect(stuck.stopTrack).toHaveBeenCalled()
-    expect(fresh.stopTrack).not.toHaveBeenCalled()
-    expect(result.current.isRunning).toBe(true)
-  })
+      expect(stuck.stopTrack).toHaveBeenCalled()
+      expect(fresh.stopTrack).not.toHaveBeenCalled()
+      expect(result.current.isRunning).toBe(true)
+    },
+  )
 
   it('starts when the user allows the microphone after first denying it', async () => {
     const prompt = holdPrompt()
