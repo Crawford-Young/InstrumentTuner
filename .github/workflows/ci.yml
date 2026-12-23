@@ -102,12 +102,13 @@ jobs:
       - name: Install the browser
         run: pnpm exec playwright install ${{ matrix.browser }} --with-deps
       # Runners have no sound card, and in Firefox an AudioContext's clock waits for an output.
-      # With no card to play to, PulseAudio offers a silent output of its own.
+      # PulseAudio's null sink is a silent one. PulseAudio quits after 20 idle seconds unless told
+      # not to, and without norewinds the sink's 2 s buffer delays the clock's start by as much.
       - name: Start a virtual sound output
         if: matrix.browser == 'firefox'
         run: |
           sudo apt-get install -y pulseaudio pulseaudio-utils
-          pulseaudio --start
+          pulseaudio --start --exit-idle-time=-1 --load='module-null-sink norewinds=1'
           pactl list short sinks | grep .
       - name: Run E2E tests
         run: pnpm e2e:${{ matrix.browser }} --reporter=list,html
