@@ -86,6 +86,15 @@ const TAPS_PER_TURN = 4
 const BEAT_MS = 500
 const DOUBLE_TAP_MS = 120
 
+/** Two quick taps on the spot where the button is now. */
+async function doubleTap(page: Page, name: RegExp): Promise<void> {
+  const { x, y, width: w, height: h } = (await button(page, name).boundingBox())!
+  const tap = () => page.touchscreen.tap(x + w / 2, y + h / 2)
+  await tap()
+  await page.waitForTimeout(DOUBLE_TAP_MS)
+  await tap()
+}
+
 for (const { width, height } of [
   { width: 390, height: 664 },
   { width: 320, height: 568 },
@@ -93,25 +102,19 @@ for (const { width, height } of [
   test(`a double tap skips no screen at ${width}x${height}`, async ({ page }) => {
     await resizeTo(page, { width, height })
     await openDuel(page)
-    /** Two quick taps on the spot where the button is now. */
-    const doubleTap = async (name: RegExp): Promise<void> => {
-      const { x, y, width: w, height: h } = (await button(page, name).boundingBox())!
-      const tap = () => page.touchscreen.tap(x + w / 2, y + h / 2)
-      await tap()
-      await page.waitForTimeout(DOUBLE_TAP_MS)
-      await tap()
-    }
     const tapTurn = async (): Promise<void> => {
       await press(button(page, /ready/i), 'tap')
-      for (let i = 1; i < TAPS_PER_TURN; i++) {
-        await button(page, /^tap$/i).tap()
+      await press(button(page, /^tap$/i), 'tap')
+      for (let i = 2; i < TAPS_PER_TURN; i++) {
         await page.waitForTimeout(BEAT_MS)
+        await button(page, /^tap$/i).tap()
       }
-      await doubleTap(/^tap$/i)
+      await page.waitForTimeout(BEAT_MS)
+      await doubleTap(page, /^tap$/i)
     }
 
     await page.waitForTimeout(LOOK_MS)
-    await doubleTap(/start match/i)
+    await doubleTap(page, /start match/i)
     await expect(heading(page)).toHaveText("P1's turn")
     await tapTurn()
     await expect(heading(page)).toHaveText("P2's turn")
@@ -119,6 +122,37 @@ for (const { width, height } of [
     await expect(heading(page)).toHaveText('Round result')
   })
 }
+
+test('a double tap on Ready stays out of the tempo', async ({ page }) => {
+  await resizeTo(page, { width: 390, height: 664 })
+  await openDuel(page)
+  await press(button(page, /start match/i), 'tap')
+
+  /** Taps out a turn and returns the tempo of its four taps, by the browser's own clock. */
+  const playTurn = async (): Promise<number> => {
+    await page.waitForTimeout(LOOK_MS)
+    await doubleTap(page, /ready/i)
+    await expect(page.getByText('0/4 taps')).toBeVisible()
+    const tapPad = button(page, /^tap$/i)
+    const times = await tapPad.evaluateHandle((pad) => {
+      const stamps: number[] = []
+      pad.addEventListener('click', ({ timeStamp }) => stamps.push(timeStamp))
+      return stamps
+    })
+    await press(tapPad, 'tap')
+    for (let i = 1; i < TAPS_PER_TURN; i++) {
+      await page.waitForTimeout(BEAT_MS)
+      await tapPad.tap()
+    }
+    const [first, , , last] = await times.jsonValue()
+    return Math.round((60_000 * (TAPS_PER_TURN - 1)) / (last - first))
+  }
+
+  const p1 = await playTurn()
+  const p2 = await playTurn()
+  await expect(page.getByText(`P1 ${p1} · off`)).toBeVisible()
+  await expect(page.getByText(`P2 ${p2} · off`)).toBeVisible()
+})
 
 test('the page stays put when the new heading is already in view', async ({ page }) => {
   await resizeTo(page, { width: 390, height: 664 })

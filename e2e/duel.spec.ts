@@ -39,9 +39,10 @@ test('tap duel runs from setup into a turn', async ({ page }) => {
 
   // Tap four times to submit a tempo
   const tap = page.getByRole('button', { name: /^tap$/i })
-  for (let i = 0; i < 4; i++) {
-    await tap.click()
+  await press(tap)
+  for (let i = 1; i < 4; i++) {
     await page.waitForTimeout(120)
+    await tap.click()
   }
 
   // Advances to P2's turn
@@ -80,7 +81,8 @@ test('one tap too many does not skip the round result', async ({ page }) => {
   const button = (name: RegExp) => page.getByRole('button', { name })
   const tapTurn = async () => {
     await press(button(/ready/i))
-    for (let i = 0; i < TAPS_PER_TURN; i++) {
+    await press(button(/^tap$/i))
+    for (let i = 1; i < TAPS_PER_TURN; i++) {
       await page.waitForTimeout(BEAT_MS)
       await button(/^tap$/i).click()
     }

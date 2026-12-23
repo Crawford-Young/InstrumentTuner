@@ -223,11 +223,19 @@ describe('Duel press too many', () => {
     },
   )
 
-  it('counts a tap on the tap pad however soon it comes', async () => {
+  it.each(EXTRA_PRESS_MS)('leaves it out of the tempo, %i ms after Ready', async (ms) => {
     await startMatch(/tap the bpm/i)
-    await press(/ready/i)
-    await pressExtra(/^tap$/i, 0)
-    expect(screen.getByText('1/4 taps')).toBeInTheDocument()
+    for (const player of ['P1', 'P2']) {
+      expect(heading()).toHaveTextContent(`${player}'s turn`)
+      await press(/ready/i)
+      await pressExtra(/^tap$/i, ms)
+      expect(screen.getByText('0/4 taps')).toBeInTheDocument()
+      expectFocusOn('Tap this tempo')
+      look()
+      for (let i = 0; i < TAPS_PER_TURN; i++) await pressExtra(/^tap$/i, 500)
+    }
+    expect(screen.getByText('P1 120 · off 0')).toBeInTheDocument()
+    expect(screen.getByText('P2 120 · off 0')).toBeInTheDocument()
   })
 
   it('ignores an early Enter, then takes the first one after the pause', async () => {
@@ -353,16 +361,17 @@ describe('Duel match across tab switches', () => {
     }
     await startMatch(/tap the bpm/i)
     await press(/ready/i)
-    tapAt(0)
+    tapAt(5_000)
+    expect(screen.getByText('1/4 taps')).toBeInTheDocument()
     await leaveAndReturn()
     await press(/ready/i)
     expect(screen.getByText('0/4 taps')).toBeInTheDocument()
 
     // Both players tap a steady 120 after P1's ten seconds away.
-    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(10_000 + i * 500)
+    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(15_000 + i * 500)
     expect(heading()).toHaveTextContent("P2's turn")
     await press(/ready/i)
-    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(20_000 + i * 500)
+    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(25_000 + i * 500)
     expect(within(screen.getByTestId('hud-player-0')).getByText('160')).toBeInTheDocument()
     expect(within(screen.getByTestId('hud-player-1')).getByText('160')).toBeInTheDocument()
   })
