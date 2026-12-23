@@ -67,7 +67,7 @@ export function TunerGauge({ cents }: TunerGaugeProps) {
         cents !== null ? `Tuner gauge: ${cents.toFixed(0)} cents` : 'Tuner gauge: no signal'
       }
       role="img"
-      className="w-full max-w-[260px]"
+      className="w-full max-w-[260px] max-[359px]:max-w-[200px] [@media(max-height:479px)]:max-w-[180px]"
     >
       <defs>
         <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
