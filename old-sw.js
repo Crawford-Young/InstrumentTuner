@@ -13,11 +13,17 @@ const CACHE = 'tuner-offline-1'
 // replaces it, the way back included, and in Chromium every later visit to the same page.
 const BEGIN_LIMIT_MS = 5_000
 const PAGE_LIMIT_MS = 30_000
-const FILE_LIMIT_MS = 60_000
 const SAVE_LIMIT_MS = 30_000
+// Long, because on a very slow connection a file that is still arriving must not be cut off.
+const FILE_LIMIT_MS = 300_000
+// WebKit stops a worker 10 seconds after its last page is gone. If that interrupts an install, it
+// never looks for a newer worker again until the browser restarts.
+const INSTALL_LIMIT_MS = 60_000
 
 const HOME = '/'
 const FILES = '/_next/static/'
+// A wrong answer that is stored would break the page until the next deploy.
+const TYPES = { js: 'javascript', css: 'css' }
 // Attributes, and the escaped strings of the page's inline data. A query is part of the name.
 const NAMED_IN_PAGE = /\/_next\/static\/[^"'\\\s<>]+/g
 const NAMED_IN_CSS = /url\(\s*["']?([^"')]+)/g
@@ -44,13 +50,14 @@ if (ENABLED) {
 
 // The page itself does not see requests made before the worker was there, so fetch it anew.
 async function storeHome() {
-  await save(await fetchWithin(new Request(HOME, { cache: 'no-cache' }), PAGE_LIMIT_MS))
+  const signal = AbortSignal.timeout(INSTALL_LIMIT_MS)
+  await save(await fetch(HOME, { cache: 'no-cache', signal }), signal)
 }
 
 function answerHome(event) {
-  const live = fetchWithin(event.request, PAGE_LIMIT_MS, BEGIN_LIMIT_MS)
+  const live = fetchHome(event.request)
   // Copied before the browser reads it, and stored without the visitor waiting for that.
-  const stored = live.then((page) => save(page.clone()))
+  const stored = live.then((page) => save(page.clone(), AbortSignal.timeout(SAVE_LIMIT_MS)))
   event.waitUntil(stored.catch(() => undefined))
   event.respondWith(
     live.catch(async (offline) => {
@@ -62,22 +69,21 @@ function answerHome(event) {
 }
 
 function answerFile(event) {
-  event.respondWith(
-    saved(event.request).then((file) => file ?? fetchWithin(event.request, FILE_LIMIT_MS)),
-  )
+  const fromNetwork = () => fetch(event.request, { signal: AbortSignal.timeout(FILE_LIMIT_MS) })
+  event.respondWith(saved(event.request).then((file) => file ?? fromNetwork()))
 }
 
-// Gives up when the answer is not complete, or has not even begun, in time.
-async function fetchWithin(request, limit, beginLimit = limit) {
+// Gives up when the answer is not complete in time, or has not even begun and a page is stored.
+async function fetchHome(request) {
   const controller = new AbortController()
-  const giveUp = () => controller.abort()
-  setTimeout(giveUp, limit)
-  const waiting = setTimeout(giveUp, beginLimit)
-  try {
-    return await fetch(request, { signal: controller.signal })
-  } finally {
-    clearTimeout(waiting)
-  }
+  let begun = false
+  setTimeout(() => controller.abort(), PAGE_LIMIT_MS)
+  setTimeout(async () => {
+    if (!begun && (await saved(HOME)) && !begun) controller.abort()
+  }, BEGIN_LIMIT_MS)
+  const page = await fetch(request, { signal: controller.signal })
+  begun = true
+  return page
 }
 
 // Storage can be blocked or broken; the network then has to do.
@@ -87,9 +93,8 @@ function saved(request) {
 
 // The page is stored last, so that what is stored always has all its files. The lock keeps two
 // visits at once from removing each other's.
-function save(page) {
+function save(page, signal) {
   requireUsable(page)
-  const signal = AbortSignal.timeout(SAVE_LIMIT_MS)
   return navigator.locks.request(CACHE, { signal }, async () => {
     const html = await page.text()
     const files = named(html, NAMED_IN_PAGE, self.location.href)
@@ -140,6 +145,7 @@ async function storeFiles(cache, urls, signal) {
       if (await cache.match(url)) return
       const file = await fetch(url, { signal })
       requireUsable(file)
+      requireType(file, new URL(url).pathname.split('.').pop())
       await cache.put(url, file)
     }),
   )
@@ -151,6 +157,14 @@ async function storeFiles(cache, urls, signal) {
 function requireUsable(response) {
   if (response.status !== 200 || response.type !== 'basic' || response.redirected) {
     throw new Error(`Not stored: ${response.url} (${response.status})`)
+  }
+}
+
+function requireType({ headers, url }, extension) {
+  const type = headers.get('content-type') ?? ''
+  const wanted = TYPES[extension]
+  if (wanted ? !type.includes(wanted) : type.includes('html')) {
+    throw new Error(`Not stored: ${url} (${type})`)
   }
 }
 

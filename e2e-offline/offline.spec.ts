@@ -523,9 +523,13 @@ test.describe('leaving while the worker is being installed', () => {
       .toBeGreaterThan(before)
     await leave(page)
 
+    // Or the visit in there would save the page again, and that waits for the font too.
+    site.stopAnswering(font)
     await expectSwitchWorks(page, site)
   })
 })
+
+const timesAskedSw = (site: Site): number => site.asked.filter((path) => path === '/sw.js').length
 
 test.describe('a request that never gets an answer', () => {
   const SHORT_LIMIT_MS = 1000
@@ -556,6 +560,8 @@ test.describe('a request that never gets an answer', () => {
   test('for the page: the next visit is not held up', async ({ page, site }) => {
     site.answer('/', stalled)
     await giveUpOn(page, site)
+    site.note('gaveup')
+    const checks = timesAskedSw(site)
     site.stopAnswering('/')
 
     const start = Date.now()
@@ -565,6 +571,10 @@ test.describe('a request that never gets an answer', () => {
     // In a few of 100 runs Chromium never starts the next visit if the worker is replaced while it
     // still saves this page. A worker that does nothing at all shows the same.
     await saveIsOver(page)
+    site.note('saved')
+    if (process.env.WAIT) await expect.poll(() => timesAskedSw(site), { timeout: 15_000 }).toBeGreaterThan(checks)
+    if (process.env.WAIT) await page.waitForTimeout(300)
+    site.note('switch')
     await expectSwitchWorks(page, site)
   })
 

@@ -17,6 +17,8 @@ type Edit = (text: string) => string
  * than the build. That works the same in every browser, and for requests the worker makes.
  */
 export interface Site {
+  readonly times: string[]
+  readonly note: (text: string) => void
   readonly url: string
   /** Every path asked for, with its query. */
   readonly asked: readonly string[]
@@ -57,11 +59,14 @@ async function openSite(port: number): Promise<RunningSite> {
   const answers = new Map<string, Answer>()
   const asked: string[] = []
   const missed: string[] = []
+  const opened = Date.now()
+  const times: string[] = []
   let connected = true
 
   const server = createServer((request, response) => {
     const path = request.url ?? ''
     asked.push(path)
+    if (!path.startsWith('/_next/')) times.push(`${Date.now() - opened}:${path}`)
     if (!connected) {
       missed.push(path)
       request.socket.destroy()
@@ -78,6 +83,8 @@ async function openSite(port: number): Promise<RunningSite> {
   })
 
   const site: Site = {
+    times,
+    note: (text) => times.push(`${Date.now() - opened}:${text}`),
     url: `http://localhost:${port}`,
     asked,
     missed,
@@ -113,6 +120,7 @@ export const test = base.extend<{ readonly site: Site }>({
     const { site, close } = await openSite(sitePort(testInfo.parallelIndex))
     await site.deploy('/sw.js', (source) => source)
     await provide(site)
+    if (testInfo.status !== testInfo.expectedStatus) console.log(`PROBE ${testInfo.repeatEachIndex} ${testInfo.title} | ${site.times.join(' ')}`)
     await close()
   },
 })

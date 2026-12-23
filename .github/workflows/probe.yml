@@ -11,8 +11,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { browser: webkit, worker: new, args: 'diag.spec.ts' }
-          - { browser: chromium, worker: new, args: 'offline.spec.ts -g "for the page: the next" --repeat-each=300' }
+          - { browser: chromium, worker: new, wait: '', args: 'offline.spec.ts -g "for the page: the next" --repeat-each=600' }
+          - { browser: chromium, worker: new, wait: '1', args: 'offline.spec.ts -g "for the page: the next" --repeat-each=600' }
+          - { browser: webkit, worker: new, wait: '', args: 'offline.spec.ts -g "leaving while" --repeat-each=20' }
+          - { browser: webkit, worker: old, wait: '', args: 'offline.spec.ts -g "leaving while" --repeat-each=2' }
+          - { browser: webkit, worker: new, wait: '', args: 'offline.spec.ts --repeat-each=5' }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -25,4 +28,6 @@ jobs:
       - uses: ./.github/actions/silent-sound-output
       - if: matrix.worker == 'old'
         run: cp old-sw.js public/sw.js
-      - run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} ${{ matrix.args }} --trace off --reporter=list
+      - env:
+          WAIT: ${{ matrix.wait }}
+        run: pnpm exec playwright test --config=playwright.offline.config.ts --project=${{ matrix.browser }} ${{ matrix.args }} --trace off --reporter=list
