@@ -4,7 +4,7 @@ const DEFAULT_PORT = 3095
 export const APP_PORT = Number(process.env.PORT ?? DEFAULT_PORT)
 export const APP_URL = `http://localhost:${APP_PORT}`
 
-/** What the build is told it is; as on Vercel, every file URL ends in `?dpl=` and this. */
+/** What the build is told it is. It ends every file URL (`?dpl=`), so a test can change them all. */
 export const DEPLOYMENT = 'dpl_first'
 
 /** How many tests run at once, and so how many ports the sites need. */

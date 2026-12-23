@@ -14,6 +14,7 @@ const CACHE = 'tuner-offline-1'
 const BEGIN_LIMIT_MS = 5_000
 const PAGE_LIMIT_MS = 30_000
 const SAVE_LIMIT_MS = 30_000
+const FILE_BEGIN_LIMIT_MS = 30_000
 // Long, because on a very slow connection a file that is still arriving must not be cut off.
 const FILE_LIMIT_MS = 300_000
 // WebKit stops a worker 10 seconds after its last page is gone. If that interrupts an install, it
@@ -69,8 +70,16 @@ function answerHome(event) {
 }
 
 function answerFile(event) {
-  const fromNetwork = () => fetch(event.request, { signal: AbortSignal.timeout(FILE_LIMIT_MS) })
-  event.respondWith(saved(event.request).then((file) => file ?? fromNetwork()))
+  event.respondWith(saved(event.request).then((file) => file ?? fetchFile(event.request)))
+}
+
+async function fetchFile(request) {
+  const controller = new AbortController()
+  const beginLimit = setTimeout(() => controller.abort(), FILE_BEGIN_LIMIT_MS)
+  setTimeout(() => controller.abort(), FILE_LIMIT_MS)
+  const file = await fetch(request, { signal: controller.signal })
+  clearTimeout(beginLimit)
+  return file
 }
 
 // Gives up when the answer is not complete in time, or has not even begun and a page is stored.
