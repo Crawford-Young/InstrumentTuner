@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
-import { findClosestNote, centDeviation, detectPitchYIN } from '@/lib/pitch'
+import { NEW_NOTE, followOctave, holdNote, restartNote, type OctaveState } from '@/lib/octave'
+import { findClosestNote, centDeviation, readPitch } from '@/lib/pitch'
 
 const SAMPLE_RATE = 44100
 const HISTORY_SIZE = 7
@@ -19,9 +20,13 @@ function getMedian(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)]
 }
 
-export function usePitchDetector(timeDomainData: Float32Array | null): PitchDetectorResult {
+export function usePitchDetector(
+  timeDomainData: Float32Array | null,
+  sampledAt: DOMHighResTimeStamp,
+): PitchDetectorResult {
   const historyRef = useRef<(number | null)[]>([])
   const prevValidFreqRef = useRef<number | null>(null)
+  const octaveRef = useRef<OctaveState>(NEW_NOTE)
 
   return useMemo(() => {
     const empty: PitchDetectorResult = {
@@ -34,10 +39,11 @@ export function usePitchDetector(timeDomainData: Float32Array | null): PitchDete
     if (!timeDomainData) {
       historyRef.current = []
       prevValidFreqRef.current = null
+      octaveRef.current = NEW_NOTE
       return empty
     }
 
-    const rawFreq = detectPitchYIN(timeDomainData, SAMPLE_RATE, prevValidFreqRef.current)
+    const { freq: rawFreq, dips } = readPitch(timeDomainData, SAMPLE_RATE, prevValidFreqRef.current)
     const history = historyRef.current
 
     if (rawFreq !== null) {
@@ -52,17 +58,27 @@ export function usePitchDetector(timeDomainData: Float32Array | null): PitchDete
     if (history.length > HISTORY_SIZE) history.shift()
 
     const valid = history.filter((f): f is number => f !== null)
-    if (valid.length === 0) return empty
+    if (valid.length === 0) {
+      octaveRef.current = restartNote(octaveRef.current, sampledAt)
+      return empty
+    }
 
     const smoothedFreq = getMedian(valid)
     prevValidFreqRef.current = smoothedFreq
-    const { note, closestPitch } = findClosestNote(smoothedFreq)
+    // Only what is shown is raised. Feeding it back would let one wrong raise hold itself.
+    const octave =
+      rawFreq === null
+        ? holdNote(octaveRef.current, sampledAt)
+        : followOctave(octaveRef.current, smoothedFreq, dips, SAMPLE_RATE, sampledAt)
+    octaveRef.current = octave
+    const detectedFreq = smoothedFreq * octave.divisor
+    const { note, closestPitch } = findClosestNote(detectedFreq)
 
     return {
-      detectedFreq: smoothedFreq,
+      detectedFreq,
       closestNote: note,
       closestPitch,
-      centsDeviation: (targetFreq: number) => centDeviation(smoothedFreq, targetFreq),
+      centsDeviation: (targetFreq: number) => centDeviation(detectedFreq, targetFreq),
     }
-  }, [timeDomainData])
+  }, [timeDomainData, sampledAt])
 }

@@ -318,9 +318,10 @@ describe('useAudioAnalyzer', () => {
     // Invoke the loop once with a stub rAF that doesn't recurse
     ;(global.requestAnimationFrame as ReturnType<typeof vi.fn>).mockImplementationOnce(() => 2)
     act(() => {
-      capturedCallback?.(0)
+      capturedCallback?.(50)
     })
     expect(result.current.timeDomainData).not.toBeNull()
+    expect(result.current.sampledAt).toBe(50)
   })
 
   it('loop returns early when analyserRef is null', async () => {
@@ -674,6 +675,10 @@ describe('useAudioAnalyzer when the audio context is interrupted', () => {
       await act(async () => frames.run(100))
       expect(result.current.timeDomainData).toBeNull()
       expect(result.current.isRunning).toBe(true)
+      expect(mockAudioContext.resume).toHaveBeenCalledTimes(1)
+
+      // Not on every frame.
+      await act(async () => frames.run(150))
       expect(mockAudioContext.resume).toHaveBeenCalledTimes(1)
 
       // The browser refused, so it is asked again.

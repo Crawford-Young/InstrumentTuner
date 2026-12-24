@@ -35,6 +35,7 @@ describe('TunerApp', () => {
   beforeEach(() => {
     mockAnalyzer = {
       timeDomainData: null,
+      sampledAt: 0,
       isRunning: false,
       error: null,
       start: vi.fn(),

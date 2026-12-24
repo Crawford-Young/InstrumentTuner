@@ -142,9 +142,11 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
   const [selectedInstrument, setSelectedInstrument] = useState<Instrument>(INSTRUMENTS[0])
   const [lockedStringIndex, setLockedStringIndex] = useState<number | null>(null)
 
-  const { timeDomainData, isRunning, error, start, stop } = useAudioAnalyzer()
-  const { detectedFreq, closestNote, closestPitch, centsDeviation } =
-    usePitchDetector(timeDomainData)
+  const { timeDomainData, sampledAt, isRunning, error, start, stop } = useAudioAnalyzer()
+  const { detectedFreq, closestNote, closestPitch, centsDeviation } = usePitchDetector(
+    timeDomainData,
+    sampledAt,
+  )
   const metronome = useMetronome()
   const duelMatch = useDuelMatch()
   const mainRef = useRef<HTMLElement>(null)
