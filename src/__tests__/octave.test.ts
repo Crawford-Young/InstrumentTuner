@@ -170,6 +170,13 @@ describe('followOctave', () => {
     expect(follow([{ ...APART, freq: SHOWN * 1.06 }], raised).divisor).toBe(1)
   })
 
+  it('follows a settled note that is bent once its odd partials have faded', () => {
+    const bend = [1.03, 1.06, 1.09].map((ratio) => ({ ...ALIKE, freq: SHOWN * ratio }))
+    const bent = follow([...bend, ...times(2 * PROOF, bend[2])], settled)
+    expect(bent.divisor).toBe(1)
+    expect(bent.settled).toHaveLength(2)
+  })
+
   it('remembers each note once', () => {
     expect(follow(times(5 * SETTLED, APART)).settled).toEqual([SHOWN])
     expect(follow(times(SETTLED, { ...APART, freq: 2 * SHOWN }), settled).settled).toHaveLength(2)

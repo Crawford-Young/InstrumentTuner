@@ -120,12 +120,12 @@ describe('usePitchDetector', () => {
     expect(result.current.closestNote).toBe('D4')
   })
 
-  it('starts again after the microphone stops, without the octave it had settled on', () => {
-    const { result, hear } = listen(withWeakFundamental(110))
-    hear(withWeakFundamental(110), 30)
-    expect(result.current.closestNote).toBe('A2')
+  it('still knows, after the microphone stops, which note it had read right', () => {
+    const { result, hear } = listen(WEAK_A3)
+    hear(WEAK_A3, 10)
     hear(null)
-    hear(makeSine(220, 8192), LONG_ENOUGH)
+    hear(WEAK_A3)
+    hear(makeSine(440, 8192), LONG_ENOUGH)
     expect(result.current.closestNote).toBe('A3')
   })
 

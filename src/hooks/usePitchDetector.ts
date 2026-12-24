@@ -39,7 +39,7 @@ export function usePitchDetector(
     if (!timeDomainData) {
       historyRef.current = []
       prevValidFreqRef.current = null
-      octaveRef.current = NEW_NOTE
+      octaveRef.current = { ...NEW_NOTE, settled: octaveRef.current.settled }
       return empty
     }
 

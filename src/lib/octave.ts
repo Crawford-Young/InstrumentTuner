@@ -133,7 +133,12 @@ export function followOctave(
     )
     return { ...next, divisor: asked === 1 && isHeld ? note.divisor : asked }
   }
-  const isSettled = note.settled.some((settled) => isSameNote(freq, settled))
+  const isKnown = (pitch: number): boolean => note.settled.some((known) => isSameNote(pitch, known))
+  if (isHeldNote && isKnown(previous.freq) && !isKnown(freq)) {
+    // Tuned or bent away from where it settled, it is still the same note.
+    return { ...next, settled: [...note.settled, freq] }
+  }
+  const isSettled = isKnown(freq)
   if (asked > 1) {
     const asGoodMs = note.asGoodMs === null ? 0 : note.asGoodMs + elapsed
     return { ...next, asGoodMs, divisor: asGoodMs >= PROOF_MS && !isSettled ? asked : 1 }
