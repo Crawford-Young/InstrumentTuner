@@ -538,6 +538,8 @@ test.describe('a file that begins but takes its time', () => {
       response.writeHead(200, { 'content-type': 'text/javascript' }).write('begun, ')
       setTimeout(() => response.end('complete'), SHORT_LIMIT_MS * 3)
     })
+    // The first visit's page is not the worker's: it answers from the next one on.
+    await page.goto(site.url)
     expect(await load(page, script)).toBe('begun, complete')
   })
 
