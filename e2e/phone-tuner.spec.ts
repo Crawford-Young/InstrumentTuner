@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 
 import { axeSource } from './support/axe-source.mjs'
 import { microphoneHearing } from './support/microphone'
@@ -324,10 +324,13 @@ for (const { font, isWide } of [
   })
 }
 
+// Not the "Compiling" status that the development server shows outside the page.
+const spokenResult = (page: Page): Locator => page.getByRole('main').getByRole('status')
+
 test('a played string is spoken once it settles, on both reading tabs', async ({ page }) => {
   await page.goto('/')
   await micButton(page).click()
-  const status = page.getByRole('status')
+  const status = spokenResult(page)
   await expect(status).toHaveText('A2: Tuned', { timeout: SPOKEN_TIMEOUT_MS })
   await page.getByRole('tab', { name: /^Note/ }).click()
   await expect(status).toHaveText('A2', { timeout: SPOKEN_TIMEOUT_MS })
@@ -342,7 +345,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Start metronome' }).click()
     await page.getByRole('tab', { name: 'Tuner' }).click()
     await micButton(page).click()
-    await expect(page.getByRole('status')).toHaveText('A2: Tuned', { timeout: SPOKEN_TIMEOUT_MS })
+    await expect(spokenResult(page)).toHaveText('A2: Tuned', { timeout: SPOKEN_TIMEOUT_MS })
 
     await page.addScriptTag({ content: axeSource() })
     const violations = await page.evaluate(async () => {

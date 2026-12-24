@@ -2,6 +2,7 @@ import type { ServerResponse } from 'node:http'
 
 import { expect, type Locator, type Page } from '@playwright/test'
 
+import { press } from '../e2e/support/duel'
 import { microphoneHearing } from '../e2e/support/microphone'
 import { APP_URL, DEPLOYMENT } from './support/app'
 import { test, type Site } from './support/site'
@@ -211,12 +212,13 @@ test.describe('after one visit, without a connection', () => {
 
   test('a Duel turn can be played', async ({ page }) => {
     await openTab(page, 'Duel')
-    await page.getByRole('button', { name: /start match/i }).click()
-    await page.getByRole('button', { name: /ready/i }).click()
+    await press(page.getByRole('button', { name: /start match/i }))
+    await press(page.getByRole('button', { name: /ready/i }))
     const tap = page.getByRole('button', { name: /^tap$/i })
-    for (let taps = 0; taps < TAPS_PER_TURN; taps++) {
-      await tap.click()
+    await press(tap)
+    for (let taps = 1; taps < TAPS_PER_TURN; taps++) {
       await page.waitForTimeout(TAP_INTERVAL_MS)
+      await tap.click()
     }
     await expect(page.getByText(/P2's turn/i)).toBeVisible()
     expect(missing).toEqual([])
@@ -513,6 +515,42 @@ test('a slow page is waited for when none is stored', async ({ page, site }) => 
   })
   await page.goto(site.url)
   await expect(heading(page)).toHaveText('Late')
+})
+
+test.describe('a file that begins but takes its time', () => {
+  const SHORT_LIMIT_MS = 1000
+
+  /** Visits with one of the worker's file limits shortened, and picks a file that is not stored. */
+  async function visitWithShort(limit: string, page: Page, site: Site): Promise<string> {
+    await site.deploy('/sw.js', (source) =>
+      source.replace(new RegExp(`(const ${limit} = )[\\d_]+`), `$1${SHORT_LIMIT_MS}`),
+    )
+    await firstVisit(page, site)
+    return guideScript(page)
+  }
+
+  const load = (page: Page, file: string): Promise<string> =>
+    page.evaluate((url) => fetch(url).then((response) => response.text()), file)
+
+  test('is not cut off by the limit for beginning', async ({ page, site }) => {
+    const script = await visitWithShort('FILE_BEGIN_LIMIT_MS', page, site)
+    site.answer(script, (response) => {
+      response.writeHead(200, { 'content-type': 'text/javascript' }).write('begun, ')
+      setTimeout(() => response.end('complete'), SHORT_LIMIT_MS * 3)
+    })
+    expect(await load(page, script)).toBe('begun, complete')
+  })
+
+  test('is given up in the end: the switch still works', async ({ page, site }) => {
+    const script = await visitWithShort('FILE_LIMIT_MS', page, site)
+    site.answer(script, (response) => {
+      response.writeHead(200, { 'content-type': 'text/javascript' }).write('begun, ')
+    })
+    await page.goto(`${site.url}${GUIDE}`, { waitUntil: 'commit' })
+    await expect.poll(() => site.asked.map(withoutQuery)).toContain(script)
+    await page.waitForTimeout(SHORT_LIMIT_MS * 2)
+    await expectSwitchWorks(page, site)
+  })
 })
 
 // WebKit stops the worker 10 seconds after the page is gone, so these use the real limit.

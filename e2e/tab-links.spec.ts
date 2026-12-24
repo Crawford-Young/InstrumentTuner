@@ -136,12 +136,13 @@ test('Back from a guide works after a hash was typed into the address bar', asyn
 })
 
 test('choosing a tab does not cancel a navigation under way', async ({ page }) => {
-  await page.goto('/')
-  await page.waitForLoadState('networkidle')
+  // Before the visit: WebKit may miss a route that is added once the page has loaded.
   await page.route('**/guides?_rsc=*', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500))
     await route.continue()
   })
+  await page.goto('/')
+  await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'Guides' }).first().click()
   await page.getByRole('tab', { name: /metronome/i }).click()
   await expect(selectedTab(page)).toHaveAccessibleName(/metronome/i)

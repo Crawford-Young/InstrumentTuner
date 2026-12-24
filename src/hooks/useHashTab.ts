@@ -57,7 +57,8 @@ function writeUrl(): void {
   const { pathname, search } = window.location
   const hash = unwritten === 'tuner' ? '' : `#${unwritten}`
   // Replaces the entry without scrolling. It keeps the entry's own state, so that Next's router
-  // can come Back to it and a navigation already under way is not cancelled.
+  // can come Back to it and a navigation already under way is not cancelled. The router does not
+  // learn the new URL, so a `router.refresh()` would go back to the tab the page opened with.
   window.history.replaceState(window.history.state, '', `${pathname}${search}${hash}`)
   unwritten = null
   writeTimer = setTimeout(writeUrl, URL_WRITE_INTERVAL_MS)
