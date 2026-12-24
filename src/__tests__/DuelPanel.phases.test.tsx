@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import type { DuelMatch } from '@/hooks/useDuelMatch'
 import type { DuelState, RoundResult } from '@/lib/duel/types'
 
 import { DuelPanel } from '@/components/duel/DuelPanel'
+import { press, setUpDuel } from '@/test/duel'
 
 const baseState: DuelState = {
   phase: 'setup',
@@ -47,6 +47,8 @@ function makeMatch(state: DuelState): DuelMatch {
     resetToSetup: vi.fn(),
   }
 }
+
+setUpDuel()
 
 describe('DuelPanel phases', () => {
   it('hides the HUD on setup', () => {
@@ -94,7 +96,7 @@ describe('DuelPanel phases', () => {
     })
     render(<DuelPanel match={match} onListen={vi.fn()} />)
     expect(screen.getByText(/P2 wins/i)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /exit/i }))
+    await press(/exit/i)
     expect(match.resetToSetup).toHaveBeenCalledOnce()
   })
 })

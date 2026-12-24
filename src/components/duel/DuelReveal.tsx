@@ -1,9 +1,9 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Button } from '@/lib/ui'
 import type { RoundResult } from '@/lib/duel/types'
 import { ACCENT_TEXT } from '@/lib/accent-text'
+import { ScreenButton } from './ScreenButton'
 
 export interface DuelRevealProps {
   readonly result: RoundResult
@@ -42,13 +42,13 @@ export function DuelReveal({ result, onNext }: DuelRevealProps): ReactElement {
         <p className="text-lg font-semibold text-muted-foreground">Tie — no damage</p>
       )}
 
-      <Button
+      <ScreenButton
         size="lg"
         onClick={onNext}
         className="min-h-11 w-40 max-w-full rounded-full font-mono text-xs tracking-widest"
       >
         Next round
-      </Button>
+      </ScreenButton>
     </div>
   )
 }

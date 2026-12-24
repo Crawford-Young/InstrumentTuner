@@ -14,7 +14,8 @@ export const INTRO_GUIDE_SLUGS: readonly string[] = [
 // instruments and tunings (src/lib/instruments.ts), the ±5-cent band (TunerGauge), nearest-
 // note detection (src/lib/pitch.ts, 65–2000 Hz), the BPM range (useMetronome)
 // and time signatures (src/app/_components/TunerApp.tsx), the Duel modes
-// (DuelSetup, one device), the microphone handling (/privacy, useAudioAnalyzer).
+// (DuelSetup, one device), the microphone handling (/privacy, useAudioAnalyzer),
+// working offline (public/sw.js).
 // The homepage never carries ads, whatever this intro's length.
 export function HomeIntro(): React.ReactNode {
   const guides = INTRO_GUIDE_SLUGS.flatMap((slug) => GUIDES.filter((guide) => guide.slug === slug))
@@ -39,7 +40,8 @@ export function HomeIntro(): React.ReactNode {
       </p>
       <p className="mt-3 leading-relaxed">
         The audio is analysed entirely in your browser. It is never recorded or sent to a server,
-        and the microphone is only requested after you press Start.
+        and the microphone is only requested after you press Start. After your first visit, all four
+        tools also open without a connection.
       </p>
       <h3 className="mt-6 text-sm font-semibold text-foreground">Start with a guide</h3>
       <ul className="mt-2 list-disc space-y-1 pl-5">

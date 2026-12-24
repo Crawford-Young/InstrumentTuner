@@ -10,23 +10,22 @@ describe('HealthBar', () => {
     expect(screen.getByText(String(STARTING_HP))).toBeInTheDocument()
   })
 
-  it('fill width is hp/maxHp percent', () => {
-    render(<HealthBar label="P2" hp={80} maxHp={160} />)
-    const fill = screen.getByTestId('health-fill')
-    expect(fill).toHaveStyle({ width: '50%' })
+  it.each([
+    { hp: 160, empty: '-0%' },
+    { hp: 40, empty: '-75%' },
+    { hp: 0, empty: '-100%' },
+  ])('leaves $empty of the bar empty at $hp of 160 hp', ({ hp, empty }) => {
+    render(<HealthBar label="P2" hp={hp} maxHp={160} />)
+    expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({
+      transform: `translateX(${empty})`,
+    })
   })
 
-  it('clamps width at 0 for zero hp', () => {
-    render(<HealthBar label="P1" hp={0} maxHp={160} />)
-    expect(screen.getByTestId('health-fill')).toHaveStyle({ width: '0%' })
-  })
-
-  it('exposes accessible progressbar', () => {
+  it('tells screen readers whose health it is and the hp', () => {
     render(<HealthBar label="P1" hp={40} maxHp={160} />)
-    const bar = screen.getByRole('progressbar', { name: /P1 health/i })
+    const bar = screen.getByRole('progressbar', { name: 'P1 health' })
     expect(bar).toHaveAttribute('aria-valuenow', '40')
     expect(bar).toHaveAttribute('aria-valuemax', '160')
-    expect(bar.className).toContain('bg-surface-raised')
-    expect(screen.getByTestId('health-fill').className).toContain('motion-reduce:transition-none')
+    expect(bar).toHaveAttribute('aria-valuetext', '40 of 160')
   })
 })

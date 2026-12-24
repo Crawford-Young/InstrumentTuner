@@ -42,6 +42,15 @@ vi.stubGlobal(
 )
 vi.stubGlobal('cancelAnimationFrame', vi.fn())
 
+// jsdom stamps events with the wall clock; browsers use the clock of performance.now().
+Object.defineProperty(Event.prototype, 'timeStamp', {
+  configurable: true,
+  get: () => performance.now(),
+})
+
+// jsdom has no layout, so it doesn't implement this.
+Element.prototype.scrollIntoView = vi.fn()
+
 Object.defineProperty(global.navigator, 'mediaDevices', {
   value: { getUserMedia: vi.fn().mockResolvedValue(mockMediaStream) },
   writable: true,
@@ -49,6 +58,8 @@ Object.defineProperty(global.navigator, 'mediaDevices', {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // The selected tab lives in the URL, which would otherwise carry into the next test.
+  window.history.replaceState(null, '', '/')
   mockGetFloatTimeDomainData.mockImplementation((array: Float32Array) => array.fill(0))
   ;(global.navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockResolvedValue(
     mockMediaStream,

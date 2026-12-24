@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, type ReactElement } from 'react'
-import { Button } from '@/lib/ui'
 import { useTapTempo, type TapTempo, type UseTapTempoOptions } from '@/hooks/useTapTempo'
 import { useTempoPlayback, type TempoPlayback } from '@/hooks/useTempoPlayback'
 import {
@@ -11,6 +10,7 @@ import {
   REQUIRED_TAPS,
   type DuelMode,
 } from '@/lib/duel/types'
+import { ScreenButton } from './ScreenButton'
 import { useScreenFocus } from './useScreenFocus'
 
 const PLAYBACK_BEATS = 8
@@ -49,20 +49,25 @@ export function DuelTurn({
 
   if (!revealed) {
     return (
-      <div ref={screenRef} className="flex w-full max-w-sm flex-col items-center gap-6 text-center">
+      // The key gives the challenge a heading of its own: focusing one that has focus is silent.
+      <div
+        key="privacy-gate"
+        ref={screenRef}
+        className="flex w-full max-w-sm flex-col items-center gap-6 text-center"
+      >
         <h1 tabIndex={-1} className="text-lg font-semibold text-foreground">
           {player}&apos;s turn
         </h1>
         <p className="text-sm text-muted-foreground">
           Other player, look away. Press Ready when {player} is set.
         </p>
-        <Button
+        <ScreenButton
           size="lg"
           onClick={() => setRevealed(true)}
           className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
         >
           Ready
-        </Button>
+        </ScreenButton>
       </div>
     )
   }
@@ -82,13 +87,13 @@ export function DuelTurn({
         <p className="font-mono text-xs text-muted-foreground">
           {tapTempo.tapCount}/{REQUIRED_TAPS} taps
         </p>
-        <Button
+        <ScreenButton
           size="lg"
           onClick={tapTempo.tap}
           className="h-28 w-28 rounded-full font-mono text-sm tracking-widest uppercase"
         >
           Tap
-        </Button>
+        </ScreenButton>
       </div>
     )
   }
@@ -102,7 +107,7 @@ export function DuelTurn({
       >
         Guess the tempo
       </h1>
-      <Button
+      <ScreenButton
         size="lg"
         disabled={listensLeft <= 0}
         onClick={() => {
@@ -112,7 +117,7 @@ export function DuelTurn({
         className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
       >
         Listen{listensLeft < LISTENS_PER_TURN ? ` (${listensLeft} left)` : ''}
-      </Button>
+      </ScreenButton>
 
       <div className="w-full">
         <p className="mb-2 font-mono text-4xl font-bold tabular-nums text-foreground">{guess}</p>
@@ -127,13 +132,13 @@ export function DuelTurn({
         />
       </div>
 
-      <Button
+      <ScreenButton
         size="lg"
         onClick={() => onSubmit(guess)}
         className="w-40 max-w-full rounded-full font-mono text-xs tracking-widest uppercase"
       >
         Submit
-      </Button>
+      </ScreenButton>
     </div>
   )
 }

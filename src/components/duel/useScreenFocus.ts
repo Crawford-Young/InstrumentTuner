@@ -1,16 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type RefObject } from 'react'
-
-// Leaves room for the focus ring.
-const HEADING_GAP_PX = 8
-
-/** focus() treats a heading behind the sticky header as on screen, and does not scroll to it. */
-function scrollClearOfHeader(heading: HTMLElement): void {
-  const headerBottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
-  const covered = headerBottom - heading.getBoundingClientRect().top
-  if (covered > 0) window.scrollBy(0, -(covered + HEADING_GAP_PX))
-}
+import { focusInView } from '@/lib/focus-in-view'
 
 /**
  * Moves focus to the heading of a new screen, which also announces it. Changing screen unmounts
@@ -25,10 +16,7 @@ export function useScreenFocus(screen: string | boolean): RefObject<HTMLDivEleme
     if (shownRef.current === screen) return
     shownRef.current = screen
     // Each screen has exactly one.
-    containerRef.current?.querySelectorAll('h1').forEach((heading) => {
-      heading.focus()
-      scrollClearOfHeader(heading)
-    })
+    containerRef.current?.querySelectorAll('h1').forEach(focusInView)
   }, [screen])
 
   return containerRef

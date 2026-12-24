@@ -11,6 +11,8 @@ The app is a four-tab single page: `src/app/page.tsx` is a server wrapper that r
 - **Metronome** — BPM display, slider (40–240), tap tempo, selectable time signature (2/4, 3/4, 4/4), and a visual beat indicator.
 - **Duel** — local hot-seat PvP tempo game. Two players take turns matching or guessing a target tempo (tap or guess mode); a scoring engine awards damage with a streak multiplier, and a health-bar match runs to victory.
 
+Each tab has its own URL (`/#note-detector`, `/#metronome`, `/#duel`; plain `/` is the Tuner), kept by `src/hooks/useHashTab.ts`, so links can open a tool directly.
+
 Mic-based modes require microphone permission.
 
 Alongside the tool, `/guides` (adsense-w2) hosts eight written guides — tuning technique, alternate tunings, and rhythm practice — linked from the site header.
@@ -26,22 +28,25 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Scripts
 
-| Command          | What it does                                   |
-| ---------------- | ---------------------------------------------- |
-| `pnpm dev`       | Dev server (Turbopack)                         |
-| `pnpm build`     | Production build                               |
-| `pnpm start`     | Serve the production build                     |
-| `pnpm test`      | Vitest + coverage (100% gate)                  |
-| `pnpm e2e`       | Playwright E2E (boots `pnpm dev` on port 3002) |
-| `pnpm lint`      | ESLint                                         |
-| `pnpm format`    | Prettier write (`format:check` gates CI)       |
-| `pnpm typecheck` | `tsc --noEmit`                                 |
+| Command                               | What it does                                                                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                            | Dev server (Turbopack)                                                                                                            |
+| `pnpm build`                          | Production build                                                                                                                  |
+| `pnpm start`                          | Serve the production build                                                                                                        |
+| `pnpm test`                           | Vitest + coverage (100% gate)                                                                                                     |
+| `pnpm e2e`                            | Playwright E2E in Chromium (boots `pnpm dev` on port 3002)                                                                        |
+| `pnpm e2e:webkit`, `pnpm e2e:firefox` | The specs without `@devtools`, in WebKit (not iPhone Safari) and Firefox (install: `pnpm exec playwright install webkit firefox`) |
+| `pnpm e2e:offline`                    | The offline tests in Chromium, on a production build they make (ports 3095–3099)                                                  |
+| `pnpm lint`                           | ESLint                                                                                                                            |
+| `pnpm format`                         | Prettier write (`format:check` gates CI)                                                                                          |
+| `pnpm typecheck`                      | `tsc --noEmit`                                                                                                                    |
 
 `pnpm e2e` includes an axe-core accessibility sweep of the Tuner, Note Detector and Metronome tabs (`e2e/axe.spec.ts`). `node axe-duel.mjs` runs one over the Duel flow in dark and light mode against a server on `:3000`.
 
 ## Architecture
 
 - **Pure logic** lives in `src/lib/` (`tempo.ts`, `duel/scoring.ts`, `duel/types.ts`, `audio/click.ts`) — framework-free and unit-tested in isolation.
+- **Offline**: `public/sw.js` keeps the home page and its files, so the four tools open without a connection after one visit; `src/components/OfflineSupport.tsx` registers it. Ads, analytics and guides stay online. How to turn it off: CLAUDE.md "Offline".
 - **Hooks** in `src/hooks/` (`useMetronome`, `useDuelMatch`, `useTapTempo`, `useTempoPlayback`, `useAudioAnalyzer`, `usePitchDetector`) hold stateful behavior.
 - **Components** in `src/components/` compose the UI; `src/components/duel/` holds the Duel feature set.
 - **Crawlability** (adsense-w1): `src/lib/site-routes.ts` owns `SITE_URL` + the route list; `src/app/robots.ts` and `src/app/sitemap.ts` are thin wrappers over it (logic stays in `src/lib/` — `src/app/**` is outside the coverage config). `/privacy` (`src/app/privacy/page.tsx`) is linked from a minimal footer added below the tab panels — without that footer the page would be a crawl orphan, since the sitemap alone does not satisfy a link-following review.

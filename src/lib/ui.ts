@@ -11,4 +11,5 @@ export {
 } from '@crawfordyoung/ui'
 export { Alert, AlertDescription, AlertTitle } from '@crawfordyoung/ui'
 export { RouteErrorFallback } from '@crawfordyoung/ui'
+export { Progress } from '@crawfordyoung/ui'
 export { ThemeToggle } from '@crawfordyoung/ui'

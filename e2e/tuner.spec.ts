@@ -1,9 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('InstrumentTuner', () => {
-  test.beforeEach(async ({ page, context }) => {
-    // Mock microphone permission
-    await context.grantPermissions(['microphone'])
+  test.beforeEach(async ({ page }) => {
     await page.goto('/')
   })
 
@@ -34,8 +32,7 @@ test.describe('InstrumentTuner', () => {
 })
 
 test.describe('Metronome tab', () => {
-  test.beforeEach(async ({ page, context }) => {
-    await context.grantPermissions(['microphone'])
+  test.beforeEach(async ({ page }) => {
     await page.goto('/')
     await page.getByRole('tab', { name: 'Metronome' }).click()
   })
