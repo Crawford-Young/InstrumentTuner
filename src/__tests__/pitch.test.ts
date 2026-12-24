@@ -3,9 +3,11 @@ import {
   findClosestNote,
   centDeviation,
   detectPitchYIN,
+  readPitch,
   CONCERT_PITCH,
   ALL_NOTES,
 } from '@/lib/pitch'
+import { makeTone, PLUCK } from '@/test/signals'
 
 const SAMPLE_RATE = 44100
 
@@ -177,5 +179,37 @@ describe('detectPitchYIN', () => {
     // Should detect the fundamental (440 Hz), not the 2nd partial (880 Hz)
     expect(freq).not.toBeNull()
     expect(freq!).toBeCloseTo(440, 0)
+  })
+})
+
+describe('detectPitchYIN on a buffer with two notes', () => {
+  it('reads the newest samples of a buffer that also holds the note before', () => {
+    const [before, now] = [220, 329.63].map((freq) => makeTone(freq, 8192, SAMPLE_RATE, PLUCK))
+    const buffer = new Float32Array([...before, ...now])
+    expect(Math.abs(centDeviation(detectPitchYIN(buffer, SAMPLE_RATE)!, 329.63))).toBeLessThan(5)
+  })
+})
+
+describe('readPitch', () => {
+  it('gives the dips of the note and of its multiples', () => {
+    const { freq, dips } = readPitch(makeTone(220, 8192, SAMPLE_RATE, PLUCK), SAMPLE_RATE)
+    expect(Math.abs(centDeviation(freq!, 220))).toBeLessThan(5)
+    const near = (lag: number) => dips.find((dip) => Math.abs(dip.lag / lag - 1) < 0.01)
+    expect(near(SAMPLE_RATE / 220)!.depth).toBeLessThan(0.02)
+    expect(near(SAMPLE_RATE / 110)!.depth).toBeLessThan(0.02)
+  })
+
+  it('sees the dip of C7, above the notes it reads by itself', () => {
+    const { dips } = readPitch(makeTone(2093, 8192, SAMPLE_RATE, PLUCK), SAMPLE_RATE)
+    expect(Math.abs(centDeviation(SAMPLE_RATE / dips[0].lag, 2093))).toBeLessThan(20)
+  })
+
+  it('has neither for silence', () => {
+    expect(readPitch(new Float32Array(8192), SAMPLE_RATE)).toEqual({ freq: null, dips: [] })
+  })
+
+  it('has neither for a constant level, which repeats at every lag', () => {
+    const constant = new Float32Array(8192).fill(0.5)
+    expect(readPitch(constant, SAMPLE_RATE)).toEqual({ freq: null, dips: [] })
   })
 })
