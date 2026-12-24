@@ -2,19 +2,19 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {readPitch as rp0} from './pitch.ts'
 import {detectPitchYIN as livePitch} from './livepitch.ts'
 import {readPitch as rpF,FAST} from './fastpitch.ts'
-import {NEW_NOTE,followOctave,restartNote} from './octave.ts'
+import {NEW_NOTE,followOctave,holdNote,restartNote} from './octave.ts'
 export const SR=44100,N=8192,A=6000,M=678
 export const cents=(a,b)=>1200*Math.log2(a/b)
 const med=v=>{const s=[...v].sort((a,b)=>a-b);return s[Math.floor(s.length/2)]}
 // exact port of the hook body; det(buf,prev)->{freq,dips}
 export function hook(){let h=[],prev=null,oct=NEW_NOTE
- return{step(det,ms){ if(det===null){h=[];prev=null;oct=NEW_NOTE;return[null,null,1]}
+ return{step(det,ms){ if(det===null){h=[];prev=null;oct={...NEW_NOTE,settled:oct.settled};return[null,null,1]}
   const{freq:raw,dips}=det(prev)
-  if(raw!==null){const v=h.filter(f=>f!==null);if(v.length&&Math.abs(1200*Math.log2(raw/med(v)))>150)h.length=0}
+  if(raw!==null){const v=h.filter(f=>f!==null);if(v.length&&Math.abs(1200*Math.log2(raw/med(v)))>800)h.length=0}
   h.push(raw);if(h.length>7)h.shift()
   const v=h.filter(f=>f!==null)
   if(!v.length){oct=restartNote(oct,ms);return[null,null,1]}
-  const s=med(v);prev=s;oct=followOctave(oct,s,dips,SR,ms)
+  const s=med(v);prev=s;oct=raw===null?holdNote(oct,ms):followOctave(oct,s,dips,SR,ms)
   return[s,s*oct.divisor,oct.divisor]},get oct(){return oct}}}
 // ends: list of sample indices (frame reads), or fps. gaps: fn(ms)->'skip'(tab hidden)|'null'(suspended)|undefined
 export function run(x,{fps=60,slow=false,ev}={}){
