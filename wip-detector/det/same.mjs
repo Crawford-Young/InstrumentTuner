@@ -1,0 +1,4 @@
+// repo readPitch dips + freq against the harness's fast copy, on random held-out cases
+import {GROUPS} from './lib.mjs';import {rng} from './lib.mjs';import {frame,liveRaw} from './analyse.mjs';import {readPitch} from '/tmp/wt-det/src/lib/pitch.ts';import {detectPitchYIN} from './live.ts'
+let n=0,df=0,dd=0,dl=0;for(const g in GROUPS){const x=GROUPS[g](44100,1777,rng(1777)).x;for(let e=8192;e<x.length;e+=9973){const b=Float32Array.from(x.subarray(e-8192,e)),r=(q=>({...q,dips:q.dips.filter(d=>d.depth<.6)}))(readPitch(b,44100,220)),f=frame(b,44100,6000),M=f.m||[],m=[];for(let i=0;i<M.length;i+=2)if(M[i+1]<.6)m.push(M[i],M[i+1]);n++;if(r.freq!==detectPitchYIN(b,44100,220))dl++;if(Math.abs((liveRaw(f,44100,220)??0)-(r.freq??0))>.01)df++;if(m.length/2!==r.dips.length||r.dips.some((d,i)=>Math.abs(d.lag-m[2*i])>.05||Math.abs(d.depth-m[2*i+1])>1e-3))dd++}}
+console.log({frames:n,freqDiffersFromLive:dl,freqDiffersFromHarness:df,dipsDiffer:dd})

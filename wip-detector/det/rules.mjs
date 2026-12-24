@@ -1,0 +1,7 @@
+// node rules.mjs <cache files...> : replay live over cached frames and collect stats per group
+import {readFileSync} from 'node:fs';import v8 from 'node:v8';import {judge} from './lib.mjs';import {liveRaw,Hist} from './analyse.mjs'
+export const read=fs=>fs.flatMap(f=>v8.deserialize(readFileSync(f)))
+export function live(c){const H=new Hist;return c.t.map((t,i)=>[t,H.push(liveRaw(c.fr[i],c.sr,H.prev))])}
+export function table(cases,trackers){const T={};for(const c of cases){const g=T[c.g]??={n:0};g.n++;for(const w in trackers){const js=judge(trackers[w](c),c.tg,c.tol),q=g[w]??={bad:0,nul:0,n:0,runs:0,r:[]};let cb=0,cn=0;for(const j of js){q.bad+=j.bad;q.nul+=j.nul;q.n+=j.n;cb+=j.bad;cn+=j.n;if(j.bad+j.nul>.25*j.n)q.runs++}q.r.push(cb/cn);q.notes=(q.notes||0)+js.length}}return T}
+export function print(T){const ws=Object.keys(Object.values(T)[0]).filter(k=>k!=='n');for(const g in T){const l=T[g].live;console.log(g.padEnd(32),String(T[g].n).padStart(4),...ws.map(w=>{const q=T[g][w];let wo=0,be=0;if(w!=='live')q.r.forEach((v,i)=>{if(v>l.r[i]+.01)wo++;if(v<l.r[i]-.01)be++});return `| ${w} ${(100*q.bad/q.n).toFixed(1).padStart(5)}% none ${(100*q.nul/q.n).toFixed(1).padStart(4)} notes ${String(q.runs).padStart(3)}/${q.notes}`+(w==='live'?'':` runs better ${be} worse ${wo}${q.bad>l.bad?' <<<':''}`)}))}}
+if(process.argv[1].endsWith('rules.mjs'))print(table(read(process.argv.slice(2)),{live}))

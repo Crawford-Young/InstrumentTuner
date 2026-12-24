@@ -1,0 +1,2 @@
+import{readFileSync}from'node:fs';const T={};for(const f of process.argv.slice(2))for(const l of readFileSync(f,'utf8').split('\n')){if(!l.startsWith('TOTAL'))continue;const o=JSON.parse(l.slice(l.indexOf('{')));for(const k in o){const t=T[k]??={};for(const q in o[k])t[q]=(t[q]??0)+o[k][q]}}
+for(const k in T){const t=T[k];console.log(k.padEnd(16),'sounds',t.runs,'| live wrong',(100*t.live/t.n).toFixed(2)+'%','new',(100*(t.live-t.B+t.W)/t.n).toFixed(2)+'%','| W',t.W,'B',t.B,'PC',t.PC??0,'| sounds worse',t.worse,t.worseBoth??'')}

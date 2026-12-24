@@ -1,0 +1,5 @@
+import {read} from './rules.mjs';import {mk,live} from './mem.mjs'
+const show=(fs,g,id,k=1)=>{for(const f of fs)for(const c of read([f])){if(c.g!==g||String(c.id)!==id)continue;const a=live(c),b=mk({near:.2,n:20,keep:.1})(c),n=mk({})(c),z=c.tg[c.tg.length-1];console.log('\n'+g,id,'true',z[2].toFixed(0),'from',z[0]);let p='',q=0
+ c.t.forEach((t,i)=>{const L=a[i][1]?c.sr/a[i][1]:0,m=c.fr[i].m||[],s=[1,2,3,4].map(d=>{let v=null;for(let j=0;j<m.length;j+=2)if(Math.abs(m[j]*d/L-1)<.03)v=v===null?m[j+1]:Math.min(v,m[j+1]);return v===null?'-':v.toFixed(4)}).join(' ');const w=[a,b,n].map(u=>u[i][1]===null?'none':u[i][1].toFixed(0)).join('/');if(t>z[0]-.45&&(w!==p||q++%15===0)){console.log(t.toFixed(2),w,'| L/1..4',s);p=w}})}}
+const H=[0,1,2].map(i=>`c/hard-${i}.v8`),R=['a','b','c'].map(i=>`c/real-${i}.v8`)
+show(H,'same note after silence','harmonium_C3 0.3 0.3');show(H,'same note after silence','harmonium_E3 0.3 0.3');show(H,'full length, weak 1st partial','piano_F4');show(R,'real: notes in turn','organ_A3 organ_C3 organ_A3');show(R,'real: notes in turn','harmonium_A4 harmonium_D2 harmonium_C3')
