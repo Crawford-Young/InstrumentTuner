@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 
 import { TunerApp } from '@/app/_components/TunerApp'
+import { look, press as pressAs, setUpDuel } from '@/test/duel'
 
 // The Duel tab inside the real app shell with the real hooks: what happens to focus when the
-// screen changes, and to the match when the tab does.
+// screen changes, to a press too many, and to the match when the tab or the page is left.
 
 interface FakeOscillator {
   readonly stop: ReturnType<typeof vi.fn>
@@ -50,7 +51,7 @@ function cancelledClicks(): number {
   return oscillators.filter(({ stop }) => stop.mock.calls.some((args) => args.length === 0)).length
 }
 
-const press = (name: RegExp): Promise<void> => user.click(screen.getByRole('button', { name }))
+const press = (name: RegExp): Promise<void> => pressAs(name, user)
 const openTab = (name: RegExp): Promise<void> => user.click(screen.getByRole('tab', { name }))
 const heading = (): HTMLElement => screen.getByRole('heading', { level: 1 })
 
@@ -77,6 +78,8 @@ function expectFocusOn(title: string): void {
   expect(heading()).toHaveTextContent(title)
   expect(heading()).toHaveFocus()
 }
+
+setUpDuel()
 
 beforeEach(() => {
   user = userEvent.setup()
@@ -157,33 +160,136 @@ describe('Duel focus', () => {
   })
 })
 
-describe('a new heading and the sticky header', () => {
-  const HEADER_BOTTOM = 125
-  const FOCUS_RING_ROOM = 8
+describe('Duel press too many', () => {
+  // The second press of a double tap, and a tap that follows the last one on the beat at 120 BPM.
+  const EXTRA_PRESS_MS = [120, 500]
 
-  function placeHeadingAt(top: number): ReturnType<typeof vi.fn> {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.tagName === 'HEADER' ? new DOMRect(0, 0, 0, HEADER_BOTTOM) : new DOMRect(0, top)
-    })
-    const scrollBy = vi.fn()
-    vi.stubGlobal('scrollBy', scrollBy)
-    return scrollBy
+  /** Press `name` again so soon that the player cannot have seen the screen it is on. */
+  async function pressExtra(name: RegExp, afterMs: number): Promise<void> {
+    vi.advanceTimersByTime(afterMs)
+    await user.click(screen.getByRole('button', { name }))
   }
 
-  it('scrolls a covered heading out from under it', async () => {
-    const top = 37
-    const scrollBy = placeHeadingAt(top)
-    await startMatch(/guess the bpm/i)
-    expect(scrollBy).toHaveBeenCalledOnce()
-    expect(top - scrollBy.mock.calls[0][1]).toBeGreaterThanOrEqual(HEADER_BOTTOM + FOCUS_RING_ROOM)
+  async function tapTurn(): Promise<void> {
+    await press(/ready/i)
+    for (let i = 0; i < TAPS_PER_TURN; i++) await press(/^tap$/i)
+  }
+
+  it.each(EXTRA_PRESS_MS)('skips no screen of a tap round, %i ms late', async (ms) => {
+    await startMatch(/tap the bpm/i)
+    await pressExtra(/ready/i, ms)
+    expectFocusOn("P1's turn")
+    await tapTurn()
+    await pressExtra(/ready/i, ms)
+    expectFocusOn("P2's turn")
+    await tapTurn()
+    await pressExtra(/next round/i, ms)
+    expectFocusOn('Round result')
+    await press(/next round/i)
+    expectFocusOn("P1's turn")
   })
 
-  it('does not scroll for a heading in full view', async () => {
-    const scrollBy = placeHeadingAt(HEADER_BOTTOM)
+  it.each(EXTRA_PRESS_MS)('spends no listen and submits no guess, %i ms late', async (ms) => {
     await startMatch(/guess the bpm/i)
-    expect(scrollBy).not.toHaveBeenCalled()
+    for (const name of [/listen/i, /submit/i]) {
+      await press(/ready/i)
+      await pressExtra(name, ms)
+      expectFocusOn('Guess the tempo')
+      expect(oscillators).toHaveLength(0)
+      await leaveAndReturn()
+    }
+    await press(/ready/i)
+    await press(/listen/i)
+    // The same screen, so the replay is not held up.
+    await pressExtra(/listen \(1 left\)/i, ms)
+    expect(oscillators).toHaveLength(2 * CLICKS_PER_LISTEN)
+  })
+
+  it.each(EXTRA_PRESS_MS)(
+    'neither replays nor restarts a finished match, %i ms late',
+    async (ms) => {
+      await startMatch(/guess the bpm/i)
+      await playGuess(120)
+      await playGuess(200)
+      await press(/next round/i)
+      await playGuess(120)
+      await playGuess(200)
+      await pressExtra(/rematch/i, ms)
+      await user.click(screen.getByRole('button', { name: /exit/i }))
+      expectFocusOn('Match over')
+      await press(/exit/i)
+      await pressExtra(/start match/i, ms)
+      expectFocusOn('Duel')
+    },
+  )
+
+  it.each(EXTRA_PRESS_MS)('leaves it out of the tempo, %i ms after Ready', async (ms) => {
+    await startMatch(/tap the bpm/i)
+    for (const player of ['P1', 'P2']) {
+      expect(heading()).toHaveTextContent(`${player}'s turn`)
+      await press(/ready/i)
+      await pressExtra(/^tap$/i, ms)
+      expect(screen.getByText('0/4 taps')).toBeInTheDocument()
+      expectFocusOn('Tap this tempo')
+      look()
+      for (let i = 0; i < TAPS_PER_TURN; i++) await pressExtra(/^tap$/i, 500)
+    }
+    expect(screen.getByText('P1 120 · off 0')).toBeInTheDocument()
+    expect(screen.getByText('P2 120 · off 0')).toBeInTheDocument()
+  })
+
+  it('ignores an early Enter, then takes the first one after the pause', async () => {
+    await startMatch(/tap the bpm/i)
+    vi.advanceTimersByTime(EXTRA_PRESS_MS[0])
+    screen.getByRole('button', { name: /ready/i }).focus()
+    await user.keyboard('{Enter}')
+    expect(heading()).toHaveTextContent("P1's turn")
+    look()
+    await user.keyboard('{Enter}')
+    expectFocusOn('Tap this tempo')
+  })
+})
+
+describe('Duel match across page changes', () => {
+  /** What a link to another page and Back do: the app unmounts, but the scripts stay loaded. */
+  async function leavePageAndReturn(): Promise<void> {
+    cleanup()
+    render(<TunerApp />)
+    await openTab(/duel/i)
+  }
+
+  it('keeps the round, scores and result', async () => {
+    await startMatch(/guess the bpm/i)
+    await playGuess(120)
+    await leavePageAndReturn()
+    expect(heading()).toHaveTextContent("P2's turn")
+    await playGuess(200)
+    await leavePageAndReturn()
+    expect(heading()).toHaveTextContent('Round result')
+    expect(within(screen.getByTestId('hud-player-1')).getByText('80')).toBeInTheDocument()
+  })
+
+  it('hides the tempo of a turn in progress, and drops its taps', async () => {
+    await startMatch(/tap the bpm/i)
+    await press(/ready/i)
+    await press(/^tap$/i)
+    await leavePageAndReturn()
+    expect(heading()).toHaveTextContent("P1's turn")
+    expect(screen.queryByText('120')).not.toBeInTheDocument()
+    await press(/ready/i)
+    expect(screen.getByText('0/4 taps')).toBeInTheDocument()
+  })
+
+  it('comes back silent, with the listen still spent', async () => {
+    await startMatch(/guess the bpm/i)
+    await press(/ready/i)
+    await press(/listen/i)
+    await leavePageAndReturn()
+    expect(cancelledClicks()).toBeGreaterThan(0)
+    expect(oscillators).toHaveLength(CLICKS_PER_LISTEN)
+    await press(/ready/i)
+    expect(screen.getByRole('button', { name: /listen \(1 left\)/i })).toBeEnabled()
+    expect(oscillators).toHaveLength(CLICKS_PER_LISTEN)
   })
 })
 
@@ -255,16 +361,17 @@ describe('Duel match across tab switches', () => {
     }
     await startMatch(/tap the bpm/i)
     await press(/ready/i)
-    tapAt(0)
+    tapAt(5_000)
+    expect(screen.getByText('1/4 taps')).toBeInTheDocument()
     await leaveAndReturn()
     await press(/ready/i)
     expect(screen.getByText('0/4 taps')).toBeInTheDocument()
 
     // Both players tap a steady 120 after P1's ten seconds away.
-    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(10_000 + i * 500)
+    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(15_000 + i * 500)
     expect(heading()).toHaveTextContent("P2's turn")
     await press(/ready/i)
-    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(20_000 + i * 500)
+    for (let i = 0; i < TAPS_PER_TURN; i++) tapAt(25_000 + i * 500)
     expect(within(screen.getByTestId('hud-player-0')).getByText('160')).toBeInTheDocument()
     expect(within(screen.getByTestId('hud-player-1')).getByText('160')).toBeInTheDocument()
   })

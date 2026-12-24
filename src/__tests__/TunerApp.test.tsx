@@ -57,12 +57,71 @@ describe('TunerApp', () => {
     mockCentsValue = null
   })
 
-  // jsdom has no scrollIntoView, which the open list calls.
   function pickInstrument(name: string): void {
-    Element.prototype.scrollIntoView = vi.fn()
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Instrument' }), { key: 'Enter' })
     fireEvent.keyDown(screen.getByRole('option', { name }), { key: 'Enter' })
   }
+
+  describe('Tab brings the control it moves to into view', () => {
+    // The setup's stubs, which only record their calls.
+    const nextFrame = (): void =>
+      vi.mocked(requestAnimationFrame).mock.calls.forEach(([callback]) => callback(0))
+    const scrolled = (): readonly unknown[] =>
+      vi.mocked(Element.prototype.scrollIntoView).mock.contexts
+
+    it('from another control', async () => {
+      render(<TunerApp />)
+      const tab = screen.getByRole('tab', { name: 'Tuner' })
+      tab.focus()
+      await userEvent.tab()
+      nextFrame()
+      expect(tab).not.toHaveFocus()
+      expect(scrolled()).toEqual([document.activeElement])
+    })
+
+    it('when nothing had focus', async () => {
+      render(<TunerApp />)
+      expect(document.body).toHaveFocus()
+      await userEvent.tab()
+      nextFrame()
+      expect(document.body).not.toHaveFocus()
+      expect(scrolled()).toEqual([document.activeElement])
+    })
+
+    it('but not when focus stays, as when Alt+Tab leaves for another window', () => {
+      render(<TunerApp />)
+      const tab = screen.getByRole('tab', { name: 'Tuner' })
+      tab.focus()
+      fireEvent.keyDown(tab, { key: 'Tab', altKey: true })
+      nextFrame()
+      expect(scrolled()).toEqual([])
+    })
+
+    it('nor when focus leaves the tools', () => {
+      render(
+        <>
+          <TunerApp />
+          <button>After</button>
+        </>,
+      )
+      const tab = screen.getByRole('tab', { name: 'Tuner' })
+      tab.focus()
+      fireEvent.keyDown(tab, { key: 'Tab' })
+      screen.getByRole('button', { name: 'After' }).focus()
+      nextFrame()
+      expect(scrolled()).toEqual([])
+    })
+
+    it('nor for another key', () => {
+      render(<TunerApp />)
+      const tab = screen.getByRole('tab', { name: 'Tuner' })
+      tab.focus()
+      fireEvent.keyDown(tab, { key: 'a' })
+      screen.getByRole('button', { name: 'Toggle color theme' }).focus()
+      nextFrame()
+      expect(scrolled()).toEqual([])
+    })
+  })
 
   it('renders header navigation with wordmark, compact tabs, Guides link, and ThemeToggle', () => {
     render(<TunerApp />)
@@ -123,7 +182,6 @@ describe('TunerApp', () => {
   describe('picking a tuning', () => {
     it('names each group of tunings in the open list', () => {
       render(<TunerApp />)
-      Element.prototype.scrollIntoView = vi.fn()
       fireEvent.keyDown(screen.getByRole('combobox', { name: 'Instrument' }), { key: 'Enter' })
       const list = within(screen.getByRole('listbox'))
       for (const { name, instruments } of INSTRUMENT_GROUPS) {

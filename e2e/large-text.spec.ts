@@ -1,32 +1,24 @@
 import { test, expect, type Page } from '@playwright/test'
 
-import { setBrowserFontSize } from './support/browser-font-size'
-import { writeSineWav } from './support/sine-wav'
+import { DEFAULT_FONT_PX, fontSizeTag, setBrowserFontSize } from './support/browser-font-size'
+import { microphoneHearing } from './support/microphone'
+import { resizeTo } from './support/viewport'
 
 // Phones with the browser's text size at 150% (24px) or 200% (32px).
-const DEFAULT_FONT_PX = 16
 const LARGE_FONT_PX = 24
 const HUGE_FONT_PX = 32
 const A2_HZ = 110
-const TONE_SECONDS = 2
 const SCROLL_PX = 100
 const TABS = ['Tuner', 'Notes', 'Metronome', 'Duel'] as const
 
 test.use({
   hasTouch: true,
   isMobile: true,
-  launchOptions: {
-    args: [
-      '--use-fake-ui-for-media-stream',
-      '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-audio-capture=${writeSineWav(A2_HZ, TONE_SECONDS)}`,
-      '--autoplay-policy=no-user-gesture-required',
-    ],
-  },
+  ...microphoneHearing(A2_HZ),
 })
 
 async function openApp(page: Page, width: number, height: number, font: number): Promise<void> {
-  await page.setViewportSize({ width, height })
+  await resizeTo(page, { width, height })
   await setBrowserFontSize(page, font)
   await page.goto('/')
 }
@@ -84,14 +76,18 @@ for (const { width, height, font, running } of [
 ]) {
   for (const tab of TABS) {
     const state = running ? 'with mic and metronome running' : 'idle'
-    test(`${tab} tab fits ${width}px with ${font}px text, ${state}`, async ({ page }) => {
-      await openApp(page, width, height, font)
-      if (running) await startMicAndMetronome(page)
-      await openTab(page, tab)
-      // The reading widens the Tuner and Note Detector, so wait for it.
-      if (running) await expect(page.getByText('Awaiting signal')).toBeHidden()
-      await expectNothingCutOff(page, width)
-    })
+    test(
+      `${tab} tab fits ${width}px with ${font}px text, ${state}`,
+      { tag: '@devtools' },
+      async ({ page }) => {
+        await openApp(page, width, height, font)
+        if (running) await startMicAndMetronome(page)
+        await openTab(page, tab)
+        // The reading widens the Tuner and Note Detector, so wait for it.
+        if (running) await expect(page.getByText('Awaiting signal')).toBeHidden()
+        await expectNothingCutOff(page, width)
+      },
+    )
   }
 }
 
@@ -106,20 +102,26 @@ for (const { width, height, font, sticky } of [
   { width: 667, height: 331, font: DEFAULT_FONT_PX, sticky: true },
 ]) {
   const behaviour = sticky ? 'stays at the top' : 'scrolls away with the page'
-  test(`the header ${behaviour} at ${width}x${height}, ${font}px text`, async ({ page }) => {
-    await openApp(page, width, height, font)
-    await page.evaluate((y) => window.scrollTo(0, y), SCROLL_PX)
-    const header = (await page.locator('header').boundingBox())!
-    expect(header.y).toBe(sticky ? 0 : -SCROLL_PX)
-  })
+  test(
+    `the header ${behaviour} at ${width}x${height}, ${font}px text`,
+    { tag: fontSizeTag(font) },
+    async ({ page }) => {
+      await openApp(page, width, height, font)
+      await page.evaluate((y) => window.scrollTo(0, y), SCROLL_PX)
+      const header = (await page.locator('header').boundingBox())!
+      expect(header.y).toBe(sticky ? 0 : -SCROLL_PX)
+    },
+  )
 }
 
-test('the header buttons keep to one row at 390px with 24px text and both running', async ({
-  page,
-}) => {
-  await openApp(page, 390, 664, LARGE_FONT_PX)
-  await startMicAndMetronome(page)
-  const live = (await page.getByRole('button', { name: 'Live microphone — stop' }).boundingBox())!
-  const theme = (await page.getByRole('button', { name: 'Toggle color theme' }).boundingBox())!
-  expect(theme.y).toBe(live.y)
-})
+test(
+  'the header buttons keep to one row at 390px with 24px text and both running',
+  { tag: '@devtools' },
+  async ({ page }) => {
+    await openApp(page, 390, 664, LARGE_FONT_PX)
+    await startMicAndMetronome(page)
+    const live = (await page.getByRole('button', { name: 'Live microphone — stop' }).boundingBox())!
+    const theme = (await page.getByRole('button', { name: 'Toggle color theme' }).boundingBox())!
+    expect(theme.y).toBe(live.y)
+  },
+)

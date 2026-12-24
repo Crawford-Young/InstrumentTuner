@@ -21,3 +21,10 @@ for (const route of ROUTES) {
     expect(headers[CSP_HEADER_NAME.toLowerCase()]).toContain("default-src 'self'")
   })
 }
+
+// A browser that kept an old worker would also miss the switch that turns it off.
+test('the service worker is always checked for a new version', async ({ request }) => {
+  const response = await request.get('/sw.js')
+  expect(response.status()).toBe(200)
+  expect(response.headers()['cache-control']).toBe('no-cache')
+})

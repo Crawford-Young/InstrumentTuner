@@ -14,7 +14,20 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Scattered guide-page 500s in e2e** (`SyntaxError: Unexpected end of JSON input` in the WebServer log, random subset of `/guides/*` routes, different pages each run): Turbopack dev-server race on concurrent first-compiles of the MDX routes. Dev-only — prod prerenders all guide routes (verified 2026-07-30: fresh `.next` made it worse, warm cache didn't fix it, isolated reruns always pass, prod serves all routes 200). `retries: 1` in `playwright.config.ts` absorbs it; a retried test runs alone, which is the condition under which the compile succeeds. A test that fails its retry too is a real regression.
 - **Prefer core Tailwind spacing utilities over arbitrary px.** `top-[57px]` silently did not apply (class not generated); `top-14` / `top-20` worked. Reach for arbitrary values only when no core step fits.
 - **axe sweep:** `e2e/axe.spec.ts` covers the Tuner, Note Detector and Metronome tabs in both themes and runs with `pnpm e2e`. `e2e/phone-tuner.spec.ts` adds a 320px sweep with the microphone and metronome both running, and `e2e/tunings.spec.ts` one with Chromatic on. Duel has its own script: `node axe-duel.mjs [baseUrl]` (default `http://localhost:3000`) runs axe-core over the whole Duel flow in both themes: tap mode first (privacy gate → tap turn), then guess mode (setup → privacy gate → guess turn → round result → match over). It seeds the theme through next-themes' `localStorage` key (`colorScheme` alone does nothing here, since `enableSystem={false}`) and loads axe-core from `node_modules` via `eslint-config-next`, so it needs no network. Accent-coloured text goes through `ACCENT_TEXT` (`src/lib/accent-text.ts`): the raw accent token fails AA as text on the light background.
+- **Scripted Duel presses need a pause:** the buttons of a new Duel screen, tap pad included, ignore presses for 600 ms (`src/components/duel/ScreenButton.tsx`), so a tap too many can't skip a screen or count towards the tempo. Press through `e2e/support/duel.ts`, or `src/test/duel.tsx` in unit tests.
 - **Killing a background `pnpm dev` orphans the node child holding :3000** — the wrapper dies, the server lives. Before starting another server or running `pnpm e2e`, check `netstat -ano | findstr :3000` and `taskkill /PID <pid> /F` the survivor. (2026-07-04: cost one e2e rerun.)
+
+## Offline
+
+- **How it works:** `public/sw.js` stores `/`, every `/_next/static/` file the page names and the fonts its CSS names. `src/components/OfflineSupport.tsx` registers it from the home page, in production builds only. Pages are network-first, static files cache-first. A new page is stored only once all its files are, so the stored set always matches; if one fails or is of the wrong type, the previous set stays.
+- **The switch:** set `ENABLED = false` at the top of `public/sw.js` and deploy. Browsers then remove the worker and its caches on their next visit, even if the page itself is broken. In Chromium an empty worker that answers nothing can stay for a while, with several tabs or quick reloads. CI stays green: the tests switch the worker on themselves. Then, or in the same change, take out the sentences about working offline in `HomeIntro.tsx` and the privacy page, and the test for the first in `HomeIntro.test.tsx`. Deleting `sw.js` instead does not work: a browser keeps the worker it has when its script is gone.
+- **Never cache** ads, analytics (`/_vercel/*`), other origins, guides or RSC requests. The worker must not even answer them.
+- **Every request the worker makes has a time limit.** A worker that waits for ever holds up its replacement (so the switch too) in WebKit, and later visits in Chromium. A page without an answer after 5 seconds is shown from the store, if it is there. A connection that is always slower than that keeps showing the stored version.
+- **An install must end within 10 seconds** (`INSTALL_LIMIT_MS`). WebKit stops a worker 10 seconds after its last page is gone, and one stopped halfway blocks every later worker, the switch included, until the browser restarts. An install that fails is tried again on the next visit.
+- **Raise the number in `CACHE`** when the worker changes what it stores. An ordinary deploy needs no change here.
+- **Anything the home page loads must be named in its HTML or CSS.** A chunk that only a script names (`next/dynamic` with `ssr: false`) would be missing offline.
+- **Tests:** `pnpm e2e:offline` (`e2e-offline/`, own config) builds the site and puts a small proxy before it that can drop every connection or imitate a deploy. CI runs it in Chromium, WebKit and Firefox.
+- **`pnpm dev` on a port that `pnpm start` used** still gets the worker, which can serve old dev files. Unregister it in devtools or use another port.
 
 ## Error boundaries
 
@@ -36,6 +49,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 `.github/workflows/ci.yml` runs lint, typecheck, unit tests (100% coverage) + `pnpm audit --audit-level=high`, then build and Playwright e2e. `next build` fetches Geist from Google Fonts, so it needs network access to `fonts.googleapis.com`. CI runs Node 24 to match the Vercel project's production runtime (24.x); `engines.node >=22` resolves to the same major there.
 
+The e2e specs also run in WebKit and Firefox, in CI jobs of their own. Tests tagged `@devtools` (enlarged browser text, dragged fingers) need Chromium's DevTools protocol and run only there. `microphoneHearing(hz)` (`e2e/support/microphone.ts`) gives each browser a microphone; WebKit's is a generated stream, so its permission check isn't tested. This is WebKit on Linux, not Safari on an iPhone.
+
 `e2e/microphone.spec.ts` feeds Chromium a generated 110 Hz sine as a fake mic (`--use-file-for-fake-audio-capture`) and asserts the tuner detects A2 — the behavioural guard for the `microphone=(self)` Permissions-Policy.
 
 ## Hosting (GCP move)
@@ -53,7 +68,7 @@ Vercel builds only `main` and `preview/**` branches (`git.deploymentEnabled` in 
 - **Allowlists:** Google's AdSense CSP guidance (https://support.google.com/adsense/answer/16283098, read via search results; the page was unreachable from the sandbox) recommends a strict policy (nonce + `'strict-dynamic'`) and warns against hand-maintained host allowlists because ad hosts change. An enforcing allowlist would eventually break ads silently.
 - **Nonces:** they need per-request values, which forces dynamic rendering (`node_modules/next/dist/docs/app/guides/content-security-policy.md`: "you must use dynamic rendering to add nonces"). That gives up the static prerender this site relies on (TTFB, Lighthouse 100).
 - **Hashes/SRI:** Next 16.4's experimental SRI adds `integrity` only to file scripts (`next/dist/server/app-render/required-scripts.js`); the inline flight-data scripts get a nonce or nothing (`next/dist/server/app-render/use-flight-response.js`), and next-themes injects its own inline theme script. So `'unsafe-inline'` stays, even though the guide's SRI example shows `script-src 'self'` alone.
-- **Benefit:** small. Nothing here accepts free text or renders user-supplied content: the inputs are range sliders, buttons and the microphone, and the only route handlers are the static `robots.ts` and `sitemap.ts` (no forms, server actions or API routes).
+- **Benefit:** small. Nothing here accepts free text or renders user-supplied content: the inputs are range sliders, buttons and the microphone, and besides pages and static files (the service worker `public/sw.js` among them, which `worker-src 'self'` allows) the site serves only the static metadata routes such as `robots.ts` and `sitemap.ts` (no forms, server actions or API routes).
 
 **When to revisit, and what to do:**
 

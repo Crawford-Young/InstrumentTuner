@@ -62,6 +62,7 @@ jobs:
   e2e:
     name: E2E
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: [lint-and-typecheck, test]
     steps:
       - uses: actions/checkout@v7
@@ -80,5 +81,69 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  e2e-other-browsers:
+    name: E2E (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [lint-and-typecheck, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # In two halves, so that the slowest engine doesn't hold up the run.
+          - { name: webkit 1, browser: webkit, shard: 1/2 }
+          - { name: webkit 2, browser: webkit, shard: 2/2 }
+          - { name: firefox, browser: firefox, shard: 1/1 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        run: pnpm exec playwright install ${{ matrix.browser }} --with-deps
+      - name: Start a silent sound output
+        if: matrix.browser == 'firefox'
+        uses: ./.github/actions/silent-sound-output
+      - name: Run E2E tests
+        run: pnpm e2e:${{ matrix.browser }} --shard=${{ matrix.shard }} --reporter=list,html
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.name }}
+          path: playwright-report/
+          retention-days: 7
+
+  e2e-offline:
+    name: E2E (offline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [lint-and-typecheck, test]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install chromium webkit firefox --with-deps
+      - name: Start a silent sound output
+        uses: ./.github/actions/silent-sound-output
+      # One production build serves all three browsers.
+      - name: Run the offline tests
+        run: pnpm exec playwright test --config=playwright.offline.config.ts
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-offline
           path: playwright-report/
           retention-days: 7

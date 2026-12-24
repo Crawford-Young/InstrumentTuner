@@ -1,8 +1,9 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 
 import { axeSource } from './support/axe-source.mjs'
-import { writeSineWav } from './support/sine-wav'
+import { microphoneHearing } from './support/microphone'
 import { stretchFont } from './support/wide-font'
+import { resizeTo } from './support/viewport'
 
 interface AxeWindow {
   readonly axe: {
@@ -10,9 +11,9 @@ interface AxeWindow {
   }
 }
 
-// One cent under C#3: a string of Half step down, and no string of standard guitar.
-const C_SHARP_3_HZ = 138.5
-const TONE_SECONDS = 2
+// A string of Half step down, and no string of standard guitar. Firefox takes its fake
+// microphone's frequency as an integer, and this note is one to within a hundredth of a hertz.
+const F_SHARP_3_HZ = 185
 const SPOKEN_TIMEOUT_MS = 10_000
 const MIN_TARGET = 44
 const PICKER_NAMES = [
@@ -32,31 +33,44 @@ test.use({
   hasTouch: true,
   isMobile: true,
   viewport: { width: 390, height: 664 },
-  launchOptions: {
-    args: [
-      '--use-fake-ui-for-media-stream',
-      '--use-fake-device-for-media-stream',
-      `--use-file-for-fake-audio-capture=${writeSineWav(C_SHARP_3_HZ, TONE_SECONDS)}`,
-      '--autoplay-policy=no-user-gesture-required',
-    ],
-  },
+  ...microphoneHearing(F_SHARP_3_HZ),
 })
 
 const picker = (page: Page): Locator => page.getByRole('combobox', { name: 'Instrument' })
+
+// Scrolling the open list adds or removes the arrow above and below it one render later, which
+// moves the options. click() scrolls and presses within milliseconds, so an arrow could move the
+// option between press and release, and Radix picks on release. A person presses what they see.
+async function waitForListArrows(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('[data-radix-select-viewport]')!
+    const { scrollTop, scrollHeight, clientHeight } = viewport
+    const hasArrow = (end: Element | null | undefined) => end?.ariaHidden === 'true'
+    return (
+      hasArrow(viewport.parentElement?.firstElementChild) === scrollTop > 0 &&
+      hasArrow(viewport.nextElementSibling) === Math.ceil(scrollTop) < scrollHeight - clientHeight
+    )
+  })
+}
+
 async function pick(page: Page, name: string): Promise<void> {
   await picker(page).click()
-  await page.getByRole('option', { name, exact: true }).click()
+  const option = page.getByRole('option', { name, exact: true })
+  // Scrolls to the option, so that the click does not have to.
+  await option.hover()
+  await waitForListArrows(page)
+  await option.click()
   await expect(picker(page)).toHaveText(name)
 }
 
 test('an alternate tuning is matched against its own strings', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Start microphone' }).click()
-  await expect(page.getByText('Target D3 · 146.8 Hz')).toBeVisible()
+  await expect(page.getByText('Target G3 · 196.0 Hz')).toBeVisible()
 
   await pick(page, 'Half step down')
-  await expect(page.getByText('Target C#3 · 138.6 Hz')).toBeVisible()
-  await expect(page.getByRole('status')).toHaveText('C sharp 3: Tuned', {
+  await expect(page.getByText('Target F#3 · 185.0 Hz')).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('F sharp 3: Tuned', {
     timeout: SPOKEN_TIMEOUT_MS,
   })
 })
@@ -70,10 +84,10 @@ test('Chromatic names the nearest note without the card changing size', async ({
   const idle = await card.boundingBox()
 
   await page.getByRole('button', { name: 'Start microphone' }).click()
-  await expect(page.getByRole('tabpanel').getByText('C#3', { exact: true })).toBeVisible()
-  await expect(page.getByText('Target C#3 · 138.6 Hz')).toBeVisible()
+  await expect(page.getByRole('tabpanel').getByText('F#3', { exact: true })).toBeVisible()
+  await expect(page.getByText('Target F#3 · 185.0 Hz')).toBeVisible()
   expect(await card.boundingBox()).toEqual(idle)
-  await expect(page.getByRole('status')).toHaveText('C sharp 3: Tuned', {
+  await expect(page.getByRole('status')).toHaveText('F sharp 3: Tuned', {
     timeout: SPOKEN_TIMEOUT_MS,
   })
 })
@@ -95,7 +109,7 @@ for (const { font, isWide } of [
   test(`every picker name shows whole beside Start at 320px in ${font}`, async ({ page }) => {
     // The tabs animate their widths, so a box measured mid-way would not be the final one.
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.setViewportSize({ width: 320, height: 454 })
+    await resizeTo(page, { width: 320, height: 454 })
     await page.goto('/')
     if (isWide) await stretchFont(page, WIDE_FONT_PX)
     const start = page.getByRole('button', { name: 'Start microphone' })
@@ -113,7 +127,7 @@ for (const { font, isWide } of [
 }
 
 test('large text moves Start below the picker instead of cutting off a name', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 664 })
+  await resizeTo(page, { width: 390, height: 664 })
   await page.goto('/')
   await page.addStyleTag({ content: 'html { font-size: 24px }' })
   for (const name of PICKER_NAMES) {
@@ -146,7 +160,7 @@ for (const [width, height] of [
   [667, 331],
 ]) {
   test(`the open picker stays on screen at ${width}x${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height })
+    await resizeTo(page, { width, height })
     await page.goto('/')
     await picker(page).click()
     const box = (await page.getByRole('listbox').boundingBox())!
@@ -155,15 +169,25 @@ for (const [width, height] of [
     await expect(page.getByRole('option', { name: 'Guitar', exact: true })).toBeInViewport({
       ratio: 1,
     })
-
-    const chromatic = page.getByRole('option', { name: 'Chromatic' })
-    await expect(async () => {
-      await swipeUp(page, box)
-      await expect(chromatic).toBeInViewport({ ratio: 1, timeout: 500 })
-    }).toPass()
-    await chromatic.tap()
-    await expect(picker(page)).toHaveText('Chromatic')
   })
+
+  test(
+    `a finger reaches the last option of the open picker at ${width}x${height}`,
+    { tag: '@devtools' },
+    async ({ page }) => {
+      await resizeTo(page, { width, height })
+      await page.goto('/')
+      await picker(page).click()
+      const box = (await page.getByRole('listbox').boundingBox())!
+      const chromatic = page.getByRole('option', { name: 'Chromatic' })
+      await expect(async () => {
+        await swipeUp(page, box)
+        await expect(chromatic).toBeInViewport({ ratio: 1, timeout: 500 })
+      }).toPass()
+      await chromatic.tap()
+      await expect(picker(page)).toHaveText('Chromatic')
+    },
+  )
 }
 
 async function violations(page: Page): Promise<readonly string[]> {
@@ -185,7 +209,7 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await violations(page)).toEqual([])
 
     await page.getByRole('button', { name: 'Start microphone' }).click()
-    await expect(page.getByRole('status')).toHaveText('C sharp 3: Tuned', {
+    await expect(page.getByRole('status')).toHaveText('F sharp 3: Tuned', {
       timeout: SPOKEN_TIMEOUT_MS,
     })
     expect(await violations(page)).toEqual([])

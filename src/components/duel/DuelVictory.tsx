@@ -1,9 +1,9 @@
 'use client'
 
 import type { ReactElement } from 'react'
-import { Button } from '@/lib/ui'
 import type { RoundResult } from '@/lib/duel/types'
 import { ACCENT_TEXT } from '@/lib/accent-text'
+import { ScreenButton } from './ScreenButton'
 
 export interface DuelVictoryProps {
   readonly winner: string
@@ -51,21 +51,21 @@ export function DuelVictory({
       </div>
 
       <div className="flex flex-wrap justify-center gap-3">
-        <Button
+        <ScreenButton
           size="lg"
           onClick={onRematch}
           className="w-28 rounded-full font-mono text-xs tracking-widest uppercase"
         >
           Rematch
-        </Button>
-        <Button
+        </ScreenButton>
+        <ScreenButton
           variant="outline"
           size="lg"
           onClick={onExit}
           className="w-28 rounded-full font-mono text-xs tracking-widest uppercase"
         >
           Exit
-        </Button>
+        </ScreenButton>
       </div>
     </div>
   )

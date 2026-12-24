@@ -6,6 +6,7 @@ import { useAudioAnalyzer } from '@/hooks/useAudioAnalyzer'
 import { usePitchDetector } from '@/hooks/usePitchDetector'
 import { useMetronome } from '@/hooks/useMetronome'
 import { useDuelMatch } from '@/hooks/useDuelMatch'
+import { useHashTab, type Mode } from '@/hooks/useHashTab'
 import { TunerGauge, roundCents } from '@/components/TunerGauge'
 import { StringSelector } from '@/components/StringSelector'
 import { MetronomeBeat } from '@/components/MetronomeBeat'
@@ -20,6 +21,7 @@ import {
   type StringTuning,
 } from '@/lib/instruments'
 import { ACCENT_TEXT } from '@/lib/accent-text'
+import { focusInView } from '@/lib/focus-in-view'
 import {
   Button,
   Tabs,
@@ -34,8 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/lib/ui'
-
-type Mode = 'tuner' | 'note-detector' | 'metronome' | 'duel'
 
 const MAX_NEEDLE_CENTS = 50
 const TUNED_CENTS = 5
@@ -63,6 +63,13 @@ const NOT_PHONE = '[@media(max-width:639px),(max-height:479px)]:hidden'
 // (16.25em), and 16em of height a phone on its side. At normal text they are 272px and 256px,
 // smaller than the phones this layout is for, so there the header stays put.
 const SCROLLS_WITH_PAGE = '[@media(max-width:17em),(max-height:16em)]:static'
+
+// focus() scrolls just far enough to bring an element on screen, which would leave it behind the
+// header, so everything outside the header asks for more room than the header takes. That is at
+// most 9.3rem on a phone (both stop buttons on a row of their own) and 4.6rem from sm up. The
+// header's own controls are left out: focusing one must not scroll the page.
+const CLEAR_OF_HEADER =
+  '[&_:not(header_*)]:scroll-mt-40 sm:[&_:not(header_*)]:scroll-mt-20 [@media(max-width:17em),(max-height:16em)]:[&_:not(header_*)]:scroll-mt-0!'
 
 // Both take whole cents, so the word and the number always agree.
 function getTuneStatus(cents: number | null): string | null {
@@ -131,7 +138,7 @@ interface TunerAppProps {
 }
 
 export function TunerApp({ children }: TunerAppProps): React.ReactNode {
-  const [mode, setMode] = useState<Mode>('tuner')
+  const [mode, setMode] = useHashTab()
   const [selectedInstrument, setSelectedInstrument] = useState<Instrument>(INSTRUMENTS[0])
   const [lockedStringIndex, setLockedStringIndex] = useState<number | null>(null)
 
@@ -213,8 +220,8 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
 
   // For buttons that disappear when pressed, which would drop focus to the body. A hidden
   // element ignores focus(), so of the two microphone buttons the one on screen takes it.
-  const moveFocus = (selector: string, options?: FocusOptions) => {
-    mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => el.focus(options))
+  const moveFocus = (selector: string, focus = focusInView) => {
+    mainRef.current?.querySelectorAll<HTMLElement>(selector).forEach((el) => focus(el))
   }
 
   // The two layouts have a Start button each. When the window changes from one to the other,
@@ -232,9 +239,9 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     }
     const onResize = () => {
       if (!lastFocused?.isConnected || !isHidden(lastFocused)) return
-      moveFocus(`[aria-label="${lastFocused.getAttribute('aria-label')}"]`, {
-        preventScroll: true,
-      })
+      moveFocus(`[aria-label="${lastFocused.getAttribute('aria-label')}"]`, (el) =>
+        el.focus({ preventScroll: true }),
+      )
     }
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
@@ -244,6 +251,23 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
       document.removeEventListener('focusout', onFocusOut)
       window.removeEventListener('resize', onResize)
     }
+  }, [])
+
+  // Tab moves focus right after the key goes down. Firefox then leaves a control that is partly
+  // behind the header where it is, so once focus has moved, scroll the rest of it into view.
+  // Listens on the document because Tab may be pressed while nothing has focus.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const before = document.activeElement
+      requestAnimationFrame(() => {
+        const focused = document.activeElement
+        if (focused === before || !mainRef.current?.contains(focused)) return
+        focused?.scrollIntoView({ block: 'nearest' })
+      })
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
   const stopFromHeader = (stopSound: () => void) => {
@@ -284,7 +308,10 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
     'flex-1 min-h-11 rounded-md px-1 text-sm font-medium transition-all motion-reduce:transition-none lg:px-4'
 
   return (
-    <main ref={mainRef} className="relative flex min-h-screen flex-col bg-background">
+    <main
+      ref={mainRef}
+      className={`relative flex min-h-screen flex-col bg-background ${CLEAR_OF_HEADER}`}
+    >
       <div
         className="pointer-events-none fixed inset-0 -z-10"
         style={{
@@ -293,7 +320,7 @@ export function TunerApp({ children }: TunerAppProps): React.ReactNode {
         }}
       />
 
-      <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="flex flex-1 flex-col">
+      <Tabs value={mode} onValueChange={setMode} className="flex flex-1 flex-col">
         <header
           className={`sticky top-0 z-10 border-b border-border/40 bg-background/80 backdrop-blur-sm ${SCROLLS_WITH_PAGE}`}
         >

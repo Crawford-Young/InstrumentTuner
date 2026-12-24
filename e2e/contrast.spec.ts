@@ -1,14 +1,20 @@
 import { test, expect, type Page } from '@playwright/test'
 
+import { press } from './support/duel'
+
 // Inactive pill tabs sit on bg-muted. In the light theme the muted-foreground
 // token there read 4.39:1, under WCAG AA (#40). Both themes are seeded
 // explicitly so neither side relies on the app default.
 const WCAG_AA_TEXT = 4.5
+const WCAG_AA_GRAPHICS = 3
 const THEMES = ['light', 'dark'] as const
 
 // Self-contained (serialised into the page): contrast ratio of each element's
-// text colour against its nearest painted ancestor background.
-const measureContrast = (els: Element[]): number[] => {
+// text colour (or a shape's fill) against its nearest painted ancestor background.
+const measureContrast = (
+  els: Element[],
+  property: 'color' | 'backgroundColor' = 'color',
+): number[] => {
   // Resolve any CSS colour (rgb, lab, oklch) to sRGB through a canvas pixel.
   const ctx = document.createElement('canvas').getContext('2d')!
   const rgba = (css: string): number[] => {
@@ -45,8 +51,9 @@ const measureContrast = (els: Element[]): number[] => {
     return layers.reduceRight((under, layer) => over(layer, under), [255, 255, 255])
   }
   return els.map((el) => {
-    const behind = background(el)
-    const fg = luminance(over(rgba(getComputedStyle(el).color), behind))
+    // A shape's own colour is its background, so compare that with what is behind it.
+    const behind = background(property === 'color' ? el : el.parentElement!)
+    const fg = luminance(over(rgba(getComputedStyle(el)[property]), behind))
     const bg = luminance(behind)
     return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
   })
@@ -94,6 +101,49 @@ for (const theme of THEMES) {
   })
 }
 
+// Duel's health bar: the light fill read 2.31:1 on its track, and with high contrast
+// colours on, the fill and the track were the same colour.
+for (const theme of THEMES) {
+  for (const forcedColors of ['none', 'active'] as const) {
+    test(`Duel health stands out, ${theme} theme, forced colours ${forcedColors}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme, forcedColors })
+      await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
+      await page.goto('/')
+      await page.getByRole('tab', { name: 'Duel' }).click()
+      await press(page.getByRole('button', { name: /start match/i }))
+      await press(page.getByRole('button', { name: /ready/i }))
+
+      const fills = page.getByRole('progressbar').locator('> *')
+      await expect(fills).toHaveCount(2)
+      if (forcedColors === 'none') {
+        const ratios = await fills.evaluateAll(measureContrast, 'backgroundColor' as const)
+        for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(WCAG_AA_GRAPHICS)
+        return
+      }
+      // The palette is then the visitor's own (Firefox's default Highlight on Canvas is only
+      // 2.94:1), so check the roles: a Highlight fill on a track of another colour. WebKit
+      // matches the media query but leaves the track unforced, so the track isn't named.
+      const painted = await fills.evaluateAll((els) => {
+        const probe = document.body.appendChild(document.createElement('div'))
+        probe.style.setProperty('forced-color-adjust', 'none')
+        probe.style.backgroundColor = 'Highlight'
+        const highlight = getComputedStyle(probe).backgroundColor
+        return els.map((el) => {
+          const [fill, track] = [el, el.parentElement!].map(
+            (node) => getComputedStyle(node).backgroundColor,
+          )
+          return { fillIsHighlight: fill === highlight, trackDiffers: track !== fill }
+        })
+      })
+      for (const colours of painted) {
+        expect(colours).toEqual({ fillIsHighlight: true, trackDiffers: true })
+      }
+    })
+  }
+}
+
 // The microphone-denied alert (#51): destructive Alert body text read 4.13:1 and
 // the Retry link 2.17:1 in light. The denial is forced via getUserMedia.
 // The alert itself colours with the library's `destructive-text` token
@@ -107,7 +157,7 @@ for (const theme of THEMES) {
   }) => {
     await page.addInitScript((t) => {
       localStorage.setItem('theme', t)
-      navigator.mediaDevices.getUserMedia = () =>
+      MediaDevices.prototype.getUserMedia = () =>
         Promise.reject(new DOMException('denied', 'NotAllowedError'))
     }, theme)
     await page.goto('/')

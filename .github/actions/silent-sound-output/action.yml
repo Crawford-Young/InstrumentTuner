@@ -1,0 +1,13 @@
+name: Silent sound output
+description: Gives a runner a sound output that plays to nothing
+# Runners have no sound card, and in Firefox an AudioContext's clock waits for an output.
+# PulseAudio's null sink is a silent one. PulseAudio quits after 20 idle seconds unless told
+# not to, and without norewinds the sink's 2 s buffer delays the clock's start by as much.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        sudo apt-get install -y pulseaudio pulseaudio-utils
+        pulseaudio --start --exit-idle-time=-1 --load='module-null-sink norewinds=1'
+        pactl list short sinks | grep .
