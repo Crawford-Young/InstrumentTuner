@@ -4,3 +4,21 @@
 @source '../../node_modules/@crawfordyoung/ui/dist/index.mjs';
 
 @import '@crawfordyoung/ui/styles.css';
+
+@theme {
+  /*
+   * With the browser's text at 200%, a page heading's longest word is wider than a phone. The
+   * caps stop it and the side margins (`px-page`) growing there, and change nothing from 320px
+   * up at the normal text size.
+   */
+  --text-3xl: min(1.875rem, 12vw);
+  --text-4xl: min(2.25rem, 14vw);
+  --spacing-page: min(1.5rem, 7.5vw);
+}
+
+@layer base {
+  /* Web addresses are the one kind of word that can still be wider than the screen. */
+  body {
+    overflow-wrap: break-word;
+  }
+}

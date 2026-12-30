@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function NotFound(): React.ReactNode {
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-4 px-6 text-center">
+    <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-4 px-page text-center">
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">Page not found</h1>
       <p className="text-muted-foreground">There is nothing at this address.</p>
       <div className="flex gap-4">

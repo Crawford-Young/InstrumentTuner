@@ -24,6 +24,8 @@ pnpm install
 pnpm dev
 ```
 
+Take a new `@crawfordyoung/ui` version only once it is at least three days old (`npm view @crawfordyoung/ui time`). Dependabot waits that long too, and all its updates fail while the locked version is younger.
+
 Open [http://localhost:3000](http://localhost:3000).
 
 ## Scripts

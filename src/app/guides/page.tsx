@@ -37,7 +37,7 @@ function guidesByCategory(
 
 export default function GuidesHubPage() {
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
+    <main className="mx-auto max-w-2xl px-page py-16">
       <h1 className="text-3xl font-bold tracking-tight text-foreground">Guides</h1>
       <p className="mt-3 text-muted-foreground">
         Short references for tuning your instrument, reading the tuner, and keeping time — written
