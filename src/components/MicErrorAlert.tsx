@@ -31,6 +31,11 @@ const ERROR_DETAILS: Record<
     message: 'Audio input could not start right now. ',
     retryable: true,
   },
+  silent: {
+    message:
+      'No sound from the microphone. Check that it isn’t muted, and that your browser is using the right one.',
+    retryable: false,
+  },
   unsupported: {
     message:
       'Microphone capture is not supported in this browser. Open this page over HTTPS in a modern browser.',

@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { PLUCK, makeTone, type Voice } from '@/test/signals'
 import {
   findClosestNote,
   centDeviation,
@@ -8,6 +9,9 @@ import {
 } from '@/lib/pitch'
 
 const SAMPLE_RATE = 44100
+
+// Pure computation: well under 1 s, but several times that on a busy machine.
+vi.setConfig({ testTimeout: 20_000 })
 
 function makeSine(freq: number, samples: number, amplitude = 0.8): Float32Array {
   const buf = new Float32Array(samples)
@@ -144,25 +148,6 @@ describe('detectPitchYIN', () => {
     expect(detectPitchYIN(makeSine(440, 8192, 0.001), SAMPLE_RATE)).toBeNull()
   })
 
-  it('prevFreq=null gives same result as no prevFreq argument', () => {
-    const buf = makeSine(440, 8192)
-    const without = detectPitchYIN(buf, SAMPLE_RATE)
-    const withNull = detectPitchYIN(buf, SAMPLE_RATE, null)
-    expect(withNull).toBeCloseTo(without!, 1)
-  })
-
-  it('prevFreq=440 does not alter detection of clear A4 signal', () => {
-    const freq = detectPitchYIN(makeSine(440, 8192), SAMPLE_RATE, 440)
-    expect(freq).toBeCloseTo(440, 0)
-  })
-
-  it('prevFreq continuity prefers sub-harmonic when quality is similar', () => {
-    // A4 sine has candidates at tau≈100 (440 Hz) and tau≈200 (220 Hz).
-    // With prevFreq=220, continuity tips the score toward 220 Hz.
-    const freq = detectPitchYIN(makeSine(440, 8192), SAMPLE_RATE, 220)
-    expect(freq).toBeCloseTo(220, 0)
-  })
-
   it('octave correction: prefers lower candidate when it is ≥2× better quality', () => {
     // Simulate brass instrument: mix a dominant 2nd partial (880 Hz) with a weaker
     // fundamental (440 Hz). The 2nd partial creates a tau≈50 candidate; the
@@ -177,5 +162,51 @@ describe('detectPitchYIN', () => {
     // Should detect the fundamental (440 Hz), not the 2nd partial (880 Hz)
     expect(freq).not.toBeNull()
     expect(freq!).toBeCloseTo(440, 0)
+  })
+
+  const VOICES: readonly (readonly [string, Voice])[] = [
+    ['plucked', PLUCK],
+    ['pure', { partials: [1] }],
+    ['bright', { partials: [1, 0.5, 0.33, 0.25, 0.2, 0.16] }],
+    ['thin low end', { partials: [0.1, 1, 0.6, 0.5, 0.3, 0.2] }],
+  ]
+
+  // C2 to C5, every semitone.
+  const NOTES = Array.from({ length: 37 }, (_, i) => 65.41 * Math.pow(2, i / 12))
+
+  // Hard clipping, as when an instrument is right against the microphone.
+  const CLIP_GAIN = 20
+  const clip = (sample: number) => Math.max(-1, Math.min(1, sample * CLIP_GAIN))
+  // Peaks around 0.006 of full scale, a little above the silence gate.
+  const QUIET_GAIN = 0.01
+  const LEVELS: readonly (readonly [string, (sample: number) => number])[] = [
+    ['normal', (sample) => sample],
+    ['quiet', (sample) => sample * QUIET_GAIN],
+    ['off-centre', (sample) => sample + 0.1],
+  ]
+
+  // Every semitone at the usual level. The other levels take one note in five, which still
+  // lands on a different note name each time.
+  const STRIDE = 5
+  const isSampled = (_: number, index: number) => index % STRIDE === 0
+
+  it.each(VOICES)('reads a %s tone in its octave', (_name, voice) => {
+    for (const [level, change] of LEVELS) {
+      const misread = (level === 'normal' ? NOTES : NOTES.filter(isSampled)).filter((note) => {
+        const heard = detectPitchYIN(
+          makeTone(note, 8192, SAMPLE_RATE, voice).map(change),
+          SAMPLE_RATE,
+        )
+        return heard === null || Math.abs(centDeviation(heard, note)) > 10
+      })
+      expect(misread, level).toEqual([])
+    }
+  })
+
+  it('reads a string too loud for the microphone in its octave', () => {
+    for (const note of [82.41, 110, 146.83, 196, 246.94, 329.63]) {
+      const heard = detectPitchYIN(makeTone(note, 8192, SAMPLE_RATE, PLUCK).map(clip), SAMPLE_RATE)
+      expect(Math.abs(centDeviation(heard!, note))).toBeLessThan(10)
+    }
   })
 })

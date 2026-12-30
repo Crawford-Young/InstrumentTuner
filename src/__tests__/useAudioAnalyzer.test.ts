@@ -657,6 +657,56 @@ describe('useAudioAnalyzer microphone ownership', () => {
   })
 })
 
+describe('useAudioAnalyzer with a microphone that sends nothing', () => {
+  const hear = (level: number) =>
+    mockAnalyserNode.getFloatTimeDomainData.mockImplementation((array: Float32Array) =>
+      array.fill(level),
+    )
+
+  it('says so after four seconds, still listening, until sound arrives', async () => {
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => frames.run(1000))
+    act(() => frames.run(4999))
+    expect(result.current.error).toBeNull()
+    act(() => frames.run(5000))
+    expect(result.current.error).toBe('silent')
+    expect(result.current.isRunning).toBe(true)
+
+    hear(0.0001)
+    act(() => frames.run(5016))
+    expect(result.current.error).toBeNull()
+  })
+
+  it('says nothing in a quiet room, where the microphone still hears a little', async () => {
+    hear(0.0001)
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => frames.run(0))
+    act(() => frames.run(60_000))
+    expect(result.current.error).toBeNull()
+  })
+
+  it('drops the message on stop', async () => {
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => frames.run(0))
+    act(() => frames.run(4000))
+    expect(result.current.error).toBe('silent')
+    act(() => result.current.stop())
+    expect(result.current.error).toBeNull()
+  })
+})
+
 describe('useAudioAnalyzer when the audio context is interrupted', () => {
   it.each(['suspended', 'interrupted'] as const)(
     'drops the last reading while %s, and reads again once the browser allows it',

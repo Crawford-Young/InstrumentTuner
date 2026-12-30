@@ -1,0 +1,4 @@
+# Dependabot passes over versions younger than three days, and then fails on every bump once the
+# lockfile holds one. Our own library is often that new when it lands here.
+minimumReleaseAgeExclude:
+  - '@crawfordyoung/ui'

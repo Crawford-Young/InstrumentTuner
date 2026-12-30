@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { resumeContext } from '@/lib/audio/click'
 
-export type AudioAnalyzerError = 'denied' | 'no-input' | 'busy' | 'unsupported' | 'suspended' | null
+/** 'silent' is the only one that leaves the microphone open: it clears when sound arrives. */
+export type AudioAnalyzerError =
+  'denied' | 'no-input' | 'busy' | 'unsupported' | 'suspended' | 'silent' | null
 
 export interface AudioAnalyzerState {
   /** The newest samples; null when stopped, and while the browser has the audio suspended. */
@@ -16,6 +18,11 @@ export interface AudioAnalyzerState {
 }
 
 const FFT_SIZE = 8192
+/** One rate for every device, so that a 16 kHz headset reads as exactly as the rest. */
+export const SAMPLE_RATE = 44100
+// A working microphone always picks up some noise, so nothing but zeros means it is muted. The
+// wait is longer than a Bluetooth headset takes to wake up.
+const SILENT_AFTER_MS = 4000
 
 export function useAudioAnalyzer(): AudioAnalyzerState {
   const [isRunning, setIsRunning] = useState(false)
@@ -29,8 +36,9 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
   const analyserRef = useRef<AnalyserNode | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef<number | null>(null)
+  const silentSinceRef = useRef<number | null>(null)
 
-  const loop = useCallback(function loop(): void {
+  const loop = useCallback(function loop(time: number): void {
     const context = contextRef.current
     const analyser = analyserRef.current
     if (!context || !analyser) return
@@ -39,11 +47,19 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
     // returning its last samples. Browsers don't all give it back unasked, so keep asking.
     if (context.state !== 'running') {
       resumeContext(context)
+      silentSinceRef.current = null
       setTimeDomainData(null)
       return
     }
     const samples = new Float32Array(analyser.fftSize)
     analyser.getFloatTimeDomainData(samples)
+    if (samples.some((sample) => sample !== 0)) {
+      silentSinceRef.current = null
+      setError(null)
+    } else {
+      silentSinceRef.current ??= time
+      if (time - silentSinceRef.current >= SILENT_AFTER_MS) setError('silent')
+    }
     setTimeDomainData(samples)
   }, [])
 
@@ -58,7 +74,9 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
     contextRef.current = null
     analyserRef.current = null
     streamRef.current = null
+    silentSinceRef.current = null
     setIsRunning(false)
+    setError(null)
     setTimeDomainData(null)
   }, [])
 
@@ -89,7 +107,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
         }),
       )
 
-      const context = new AudioContext({ sampleRate: 44100 })
+      const context = new AudioContext({ sampleRate: SAMPLE_RATE })
       contextRef.current = context
 
       const analyser = context.createAnalyser()

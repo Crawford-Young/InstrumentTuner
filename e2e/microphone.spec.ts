@@ -28,6 +28,7 @@ declare global {
     openedTrack?: MediaStreamTrack
     /** While true, no audio context can resume, as during a phone call on iOS. */
     audioTaken: boolean
+    playNote?: (hz: number, loudness: number) => void
   }
 }
 
@@ -84,4 +85,59 @@ test('a microphone whose audio never starts can be turned off', async ({ page })
   await page.getByRole('button', { name: 'Stop microphone' }).click()
   await expect(page.getByRole('button', { name: 'Start microphone' })).toBeVisible()
   expect(await page.evaluate(() => window.openedTrack?.readyState)).toBe('ended')
+})
+
+/** Hands the page a microphone whose sound the test controls. Hears nothing until played. */
+async function controlMicrophone(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const PageAudioContext = window.AudioContext
+    MediaDevices.prototype.getUserMedia = async () => {
+      const context = new PageAudioContext()
+      const microphone = context.createMediaStreamDestination()
+      const tone = context.createOscillator()
+      const volume = context.createGain()
+      volume.gain.value = 0
+      tone.connect(volume).connect(microphone)
+      tone.start()
+      window.playNote = (hz, loudness) => {
+        tone.frequency.value = hz
+        volume.gain.value = loudness
+      }
+      return microphone.stream
+    }
+  })
+}
+
+const play = (page: Page, hz: number, loudness = 0.5) =>
+  page.evaluate(([note, volume]) => window.playNote!(note, volume), [hz, loudness])
+
+test('a higher string is not read an octave low after a lower one', async ({ page }) => {
+  await controlMicrophone(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start microphone' }).click()
+  await expect(page.getByRole('button', { name: 'Stop microphone' })).toBeVisible()
+
+  for (const [hz, target] of [
+    [110, 'Target A2 · 110.0 Hz'],
+    [196, 'Target G3 · 196.0 Hz'],
+    [146.83, 'Target D3 · 146.8 Hz'],
+    [246.94, 'Target B3 · 246.9 Hz'],
+  ] as const) {
+    await play(page, hz)
+    await expect(page.getByText(target)).toBeVisible({ timeout: DETECTION_TIMEOUT_MS })
+  }
+})
+
+test('a muted microphone says so until it hears something', async ({ page }) => {
+  await controlMicrophone(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Start microphone' }).click()
+
+  const hint = page.getByText(/^No sound from the microphone\./)
+  await expect(hint).toBeVisible({ timeout: DETECTION_TIMEOUT_MS })
+  await expect(page.getByRole('button', { name: 'Stop microphone' })).toBeVisible()
+
+  await play(page, A2_HZ)
+  await expect(detectedA2(page)).toBeVisible({ timeout: DETECTION_TIMEOUT_MS })
+  await expect(hint).toBeHidden()
 })
