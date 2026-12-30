@@ -6,6 +6,9 @@ import { SITE_URL } from '@/lib/site-routes'
 import { geistMono, geistSans } from '@/app/fonts'
 import './globals.css'
 
+const DESCRIPTION =
+  'A chromatic tuner for guitar, ukulele, trumpet or anything else you play into the microphone, with a metronome and tuning guides.'
+
 // metadataBase alone emits nothing — it only resolves relative urls inside other
 // metadata fields, so the openGraph block is what actually advertises og:url.
 // Don't remove it as redundant; before it landed this host served no canonical
@@ -14,7 +17,7 @@ import './globals.css'
 // passes on the parent's images.
 export const metadata: Metadata = {
   title: 'Instrument Tuner',
-  description: 'Real-time chromatic instrument tuner',
+  description: DESCRIPTION,
   metadataBase: new URL(SITE_URL),
   // Each route overrides this with its own path; the homepage keeps '/', and
   // not-found.tsx clears it so a 404 never points at the homepage.
@@ -23,7 +26,7 @@ export const metadata: Metadata = {
   other: { 'google-adsense-account': ADSENSE_PUBLISHER_ID },
   openGraph: {
     title: 'Instrument Tuner',
-    description: 'Real-time chromatic instrument tuner',
+    description: DESCRIPTION,
     url: '/',
     siteName: 'Instrument Tuner',
     type: 'website',

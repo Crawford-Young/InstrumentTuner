@@ -1,6 +1,20 @@
 const YIN_THRESHOLD = 0.25
 const RMS_THRESHOLD = 0.001
 const ANALYSIS_SAMPLES = 6000 // ~136ms at 44100 Hz — ~11 periods of guitar E2
+// A dip counts as deeper than another only past this much: the rest is noise and sampling error.
+const DEEPER_RATIO = 1.2
+// Where a partial's dip comes early, how many times its lag the note's own dip sits at, and how
+// much deeper that one is.
+// 2x: smaller, and a clean note reads an octave low. Larger, and a note whose fundamental is weak
+// (a low string on a phone microphone) reads an octave high.
+// 3x and 1.5x: a string still ringing under a new one makes slightly deeper dips there too, so it
+// takes more.
+const PARTIAL_SIGNS = [
+  { multiple: 2, margin: 0.006 },
+  { multiple: 3, margin: 0.05 },
+  { multiple: 1.5, margin: 0.05 },
+] as const
+const MULTIPLE_TOLERANCE = 0.03
 const MIN_PITCH_HZ = 65
 const MAX_PITCH_HZ = 2000
 
@@ -23,11 +37,31 @@ export function centDeviation(detectedFreq: number, targetFreq: number): number 
   return 1200 * Math.log2(detectedFreq / targetFreq)
 }
 
-export function detectPitchYIN(
-  buffer: Float32Array,
-  sampleRate: number,
-  prevFreq: number | null = null,
-): number | null {
+interface Dip {
+  readonly lag: number
+  readonly depth: number
+}
+
+/** The dip's true bottom, which falls between samples: the vertex of a parabola through three. */
+function refineDip(lag: number, before: number, at: number, after: number): Dip {
+  const shift = (before - after) / (2 * (before - 2 * at + after))
+  // A sound that starts inside the window bends the dip so sharply that the vertex can be below 0.
+  return { lag: lag + shift, depth: Math.max(0, at - ((before - after) * shift) / 4) }
+}
+
+/** Whether the dip comes from a strong partial, as a clearly deeper one at the note's lag shows. */
+function isPartial(dip: Dip, dips: readonly Dip[]): boolean {
+  return PARTIAL_SIGNS.some(({ multiple, margin }) =>
+    dips.some(
+      (other) =>
+        Math.abs(other.lag / (dip.lag * multiple) - 1) < MULTIPLE_TOLERANCE &&
+        dip.depth > other.depth * DEEPER_RATIO + margin,
+    ),
+  )
+}
+
+/** The pitch of the newest samples in the buffer, or null when they hold no clear one. */
+export function detectPitchYIN(buffer: Float32Array, sampleRate: number): number | null {
   const minLag = Math.floor(sampleRate / MAX_PITCH_HZ)
   const maxLag = Math.floor(sampleRate / MIN_PITCH_HZ)
 
@@ -43,7 +77,7 @@ export function detectPitchYIN(
   if (Math.sqrt(rms / ANALYSIS_SAMPLES) < RMS_THRESHOLD) return null
 
   // Difference function + CMNDF in one pass.
-  // DC signal → runningSum=0 → NaN CMNDF → NaN < threshold = false → exhausts loop → null.
+  // DC signal → runningSum=0 → NaN CMNDF → NaN < threshold = false → no dips → null.
   const cmndf = new Float32Array(maxLag + 1)
   cmndf[0] = 1
   let runningSum = 0
@@ -58,64 +92,19 @@ export function detectPitchYIN(
     cmndf[tau] = (diff * tau) / runningSum
   }
 
-  // Collect ALL local minima below threshold.
-  // For a periodic signal, integer multiples of the period also dip below threshold,
-  // but with higher CMNDF values — so best-quality selection naturally finds the fundamental.
-  const candidates: Array<{ refinedTau: number; val: number }> = []
-  let t = minLag
-  while (t < maxLag) {
-    if (cmndf[t] < YIN_THRESHOLD) {
-      while (t + 1 < maxLag && cmndf[t + 1] < cmndf[t]) t++
-      const y1 = cmndf[t - 1]
-      const y2 = cmndf[t]
-      const y3 = cmndf[t + 1]
-      const denom = 2 * (y1 - 2 * y2 + y3)
-      /* v8 ignore next */
-      const refined = denom !== 0 ? t + (y1 - y3) / denom : t
-      if (refined >= minLag && refined <= maxLag) candidates.push({ refinedTau: refined, val: y2 })
-      t++
-    } else {
-      t++
+  const dips: Dip[] = []
+  for (let lag = minLag; lag < maxLag; lag++) {
+    const [before, at, after] = [cmndf[lag - 1], cmndf[lag], cmndf[lag + 1]]
+    if (at < YIN_THRESHOLD && at < before && at <= after) {
+      dips.push(refineDip(lag, before, at, after))
     }
   }
+  if (dips.length === 0) return null
 
-  if (candidates.length === 0) return null
-
-  // Without a previous frequency: start from the smallest-tau candidate (standard YIN),
-  // then apply octave correction. Brass/strings have a strong 2nd partial whose
-  // tau ≈ T0/2 can dip below threshold — the fundamental (tau ≈ T0) always has
-  // better CMNDF quality. If an octave-lower candidate is ≥2× better, prefer it.
-  if (prevFreq === null) {
-    const first = candidates[0]
-    for (const cand of candidates.slice(1)) {
-      const ratio = cand.refinedTau / first.refinedTau
-      if (ratio > 1.7 && ratio < 2.3 && cand.val < first.val * 0.5) {
-        return sampleRate / cand.refinedTau
-      }
-    }
-    return sampleRate / first.refinedTau
-  }
-
-  const fundamentalFreq = sampleRate / candidates[0].refinedTau
-  const jumpCents = Math.abs(1200 * Math.log2(fundamentalFreq / prevFreq))
-
-  // Large jump (> 1.25 octaves) means a new note, not harmonic ambiguity — skip continuity
-  // scoring so the detector isn't stuck near the previous pitch.
-  if (jumpCents > 1500) return fundamentalFreq
-
-  // Within a reasonable interval: score by quality + continuity so the smoothing history
-  // can hold the detector on a subharmonic when the previous frame established one.
-  const best = candidates.reduce((a, b) => {
-    const scoreA = scoreCandidateYIN(a.val, sampleRate / a.refinedTau, prevFreq)
-    const scoreB = scoreCandidateYIN(b.val, sampleRate / b.refinedTau, prevFreq)
-    return scoreB > scoreA ? b : a
-  })
-
-  return sampleRate / best.refinedTau
-}
-
-function scoreCandidateYIN(cmndfVal: number, freq: number, prevFreq: number): number {
-  const quality = 1 - cmndfVal
-  const continuity = Math.exp(-Math.abs(Math.log2(freq / prevFreq)) * 2)
-  return quality * 0.6 + continuity * 0.4
+  // The sound repeats after one period, and just as well after two or three, so the first dip is
+  // the note, unless it is a partial's. The deepest dip never is, so there is always one to find.
+  // Don't look for the deepest instead: with another string still ringing that is a lag which
+  // happens to suit both, several periods long.
+  const period = dips.find((dip) => !isPartial(dip, dips))!
+  return sampleRate / period.lag
 }

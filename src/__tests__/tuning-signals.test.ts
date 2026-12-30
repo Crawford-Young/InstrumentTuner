@@ -41,17 +41,6 @@ function expectInTune({ instrument, string }: (typeof STRINGS)[number]): void {
   }
 }
 
-// The detector hears this 466 Hz note an octave low (233 Hz, the C4 string), as it does on the live
-// site. A detector that reads it right turns the `it.fails` red: drop the exception then.
-const isMisread = ({ title }: (typeof STRINGS)[number]): boolean => title === 'Bb Trumpet C5'
-
 describe('a plucked string, through the detector', () => {
-  it.each(STRINGS.filter((string) => !isMisread(string)))(
-    '$title is matched and reads in tune',
-    expectInTune,
-  )
-
-  it.fails('Bb Trumpet C5 is matched and reads in tune', () => {
-    expectInTune(STRINGS.find(isMisread)!)
-  })
+  it.each(STRINGS)('$title is matched and reads in tune', expectInTune)
 })

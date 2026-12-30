@@ -1,11 +1,12 @@
 'use client'
 
 import { useMemo, useRef } from 'react'
+import { SAMPLE_RATE } from '@/hooks/useAudioAnalyzer'
 import { findClosestNote, centDeviation, detectPitchYIN } from '@/lib/pitch'
 
-const SAMPLE_RATE = 44100
+// The reading is the middle one of these, so a new note shows once it has the majority (four
+// frames, about 70 ms) and a stray wrong octave never does.
 const HISTORY_SIZE = 7
-const JUMP_RESET_CENTS = 800 // ~8 semitones — new note, not tuning error
 
 export interface PitchDetectorResult {
   readonly detectedFreq: number | null
@@ -21,7 +22,6 @@ function getMedian(values: number[]): number {
 
 export function usePitchDetector(timeDomainData: Float32Array | null): PitchDetectorResult {
   const historyRef = useRef<(number | null)[]>([])
-  const prevValidFreqRef = useRef<number | null>(null)
 
   return useMemo(() => {
     const empty: PitchDetectorResult = {
@@ -33,29 +33,17 @@ export function usePitchDetector(timeDomainData: Float32Array | null): PitchDete
 
     if (!timeDomainData) {
       historyRef.current = []
-      prevValidFreqRef.current = null
       return empty
     }
 
-    const rawFreq = detectPitchYIN(timeDomainData, SAMPLE_RATE, prevValidFreqRef.current)
     const history = historyRef.current
-
-    if (rawFreq !== null) {
-      const validHistory = history.filter((f): f is number => f !== null)
-      if (validHistory.length > 0) {
-        const jumpCents = Math.abs(1200 * Math.log2(rawFreq / getMedian(validHistory)))
-        if (jumpCents > JUMP_RESET_CENTS) history.length = 0
-      }
-    }
-
-    history.push(rawFreq)
+    history.push(detectPitchYIN(timeDomainData, SAMPLE_RATE))
     if (history.length > HISTORY_SIZE) history.shift()
 
     const valid = history.filter((f): f is number => f !== null)
     if (valid.length === 0) return empty
 
     const smoothedFreq = getMedian(valid)
-    prevValidFreqRef.current = smoothedFreq
     const { note, closestPitch } = findClosestNote(smoothedFreq)
 
     return {

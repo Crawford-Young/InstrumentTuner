@@ -79,7 +79,7 @@ export default async function GuidePage({ params }: GuidePageProps) {
   const wordCount = countWords(readGuideSource(slug))
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
+    <main className="mx-auto max-w-2xl px-page py-16">
       <Link
         href="/guides"
         className="inline-flex min-h-11 items-center rounded-md px-1 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

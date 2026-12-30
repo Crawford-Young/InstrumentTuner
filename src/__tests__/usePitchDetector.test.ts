@@ -84,13 +84,28 @@ describe('usePitchDetector', () => {
     expect(result.current.closestNote).toBe('A4')
   })
 
-  it('resets history on large pitch jump — responds immediately to new note', () => {
-    const { result, rerender } = renderHook(
-      ({ data }: { data: Float32Array }) => usePitchDetector(data),
-      { initialProps: { data: makeSine(82.41, 8192) } },
-    )
-    expect(result.current.closestNote).toBe('E2')
-    rerender({ data: makeSine(440, 8192) })
+  // Each upper note also repeats at a period near the lower one's, which must not hold it there.
+  it.each([
+    ['A2', 110, 'G3', 196],
+    ['D3', 146.83, 'B3', 246.94],
+    ['D3', 146.83, 'E4', 329.63],
+    ['A3', 220, 'A4', 440],
+    ['E4', 329.63, 'E2', 82.41],
+  ])('after %s, hears %s', (_from, fromHz, to, toHz) => {
+    const { result, rerender } = renderHook(({ data }) => usePitchDetector(data), {
+      initialProps: { data: makeSine(fromHz, 8192) },
+    })
+    for (let i = 0; i < 6; i++) rerender({ data: makeSine(fromHz, 8192) })
+    for (let i = 0; i < 4; i++) rerender({ data: makeSine(toHz, 8192) })
+    expect(result.current.closestNote).toBe(to)
+  })
+
+  it('ignores one stray reading among steady ones', () => {
+    const { result, rerender } = renderHook(({ data }) => usePitchDetector(data), {
+      initialProps: { data: makeSine(440, 8192) },
+    })
+    for (let i = 0; i < 3; i++) rerender({ data: makeSine(440, 8192) })
+    rerender({ data: makeSine(220, 8192) })
     expect(result.current.closestNote).toBe('A4')
   })
 

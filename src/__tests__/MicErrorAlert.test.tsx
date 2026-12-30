@@ -36,6 +36,12 @@ describe('MicErrorAlert', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
+  it('says that a silent microphone may be muted, with nothing to retry', () => {
+    render(<MicErrorAlert error="silent" onRetry={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(/no sound from the microphone/i)
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+  })
+
   it('renders unsupported message without Retry button', () => {
     render(<MicErrorAlert error="unsupported" onRetry={vi.fn()} />)
     expect(screen.getByRole('alert')).toHaveTextContent(/not supported/i)
