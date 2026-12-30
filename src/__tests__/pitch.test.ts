@@ -148,10 +148,8 @@ describe('detectPitchYIN', () => {
     expect(detectPitchYIN(makeSine(440, 8192, 0.001), SAMPLE_RATE)).toBeNull()
   })
 
-  it('octave correction: prefers lower candidate when it is ≥2× better quality', () => {
-    // Simulate brass instrument: mix a dominant 2nd partial (880 Hz) with a weaker
-    // fundamental (440 Hz). The 2nd partial creates a tau≈50 candidate; the
-    // fundamental tau≈100 has lower CMNDF and should win via octave correction.
+  it('hears the note, not its 2nd partial, when the partial is far louder', () => {
+    // The partial repeats twice as often, but only the note's own period fits both.
     const buf = new Float32Array(8192)
     for (let i = 0; i < buf.length; i++) {
       buf[i] =
@@ -208,5 +206,29 @@ describe('detectPitchYIN', () => {
       const heard = detectPitchYIN(makeTone(note, 8192, SAMPLE_RATE, PLUCK).map(clip), SAMPLE_RATE)
       expect(Math.abs(centDeviation(heard!, note))).toBeLessThan(10)
     }
+  })
+
+  // Loud and starting inside the window: the parabola through the dip then bottoms out below zero.
+  it('reads a note that starts abruptly over a quiet one', () => {
+    const ONSET = 7963
+    const wave = (n: number) => Math.sin((2 * Math.PI * 196 * n) / SAMPLE_RATE + 2.4)
+    const heard = Float32Array.from(
+      { length: 8192 },
+      (_, n) => 0.01414 * wave(n) + (n < ONSET ? 0 : 0.849 * wave(n - ONSET)),
+    )
+    expect(detectPitchYIN(heard, SAMPLE_RATE)).not.toBeNull()
+  })
+
+  // 20 dB down. Both strings together repeat only after several periods, which reads far too low.
+  it.each([
+    ['ukulele C4', 261.63, 'E4', 329.63],
+    ['ukulele E4', 329.63, 'A4', 440],
+    ['guitar E2', 82.41, 'B3', 246.94],
+    ['guitar A2', 110, 'E4', 329.63],
+  ])('with %s (%d Hz) still ringing, reads %s', (_from, fromHz, _to, toHz) => {
+    const RINGING = 0.1
+    const ringing = makeTone(fromHz, 8192, SAMPLE_RATE, PLUCK)
+    const heard = makeTone(toHz, 8192, SAMPLE_RATE, PLUCK).map((s, i) => s + RINGING * ringing[i])
+    expect(Math.abs(centDeviation(detectPitchYIN(heard, SAMPLE_RATE)!, toHz))).toBeLessThan(10)
   })
 })

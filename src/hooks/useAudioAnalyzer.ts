@@ -48,6 +48,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
     if (context.state !== 'running') {
       resumeContext(context)
       silentSinceRef.current = null
+      setError(null)
       setTimeDomainData(null)
       return
     }
@@ -150,6 +151,7 @@ export function useAudioAnalyzer(): AudioAnalyzerState {
           cancelAnimationFrame(rafRef.current)
           rafRef.current = null
         }
+        silentSinceRef.current = null
       } else if (isRunning && rafRef.current === null) {
         rafRef.current = requestAnimationFrame(loop)
       }

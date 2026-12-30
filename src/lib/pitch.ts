@@ -1,11 +1,20 @@
 const YIN_THRESHOLD = 0.25
 const RMS_THRESHOLD = 0.001
 const ANALYSIS_SAMPLES = 6000 // ~136ms at 44100 Hz — ~11 periods of guitar E2
-// A dip this close to the deepest one is as good a match: the rest is noise and sampling error.
-// Smaller, and a clean note reads an octave low. Larger, and a note whose fundamental is weak
+// A dip counts as deeper than another only past this much: the rest is noise and sampling error.
+const DEEPER_RATIO = 1.2
+// Where a partial's dip comes early, how many times its lag the note's own dip sits at, and how
+// much deeper that one is.
+// 2x: smaller, and a clean note reads an octave low. Larger, and a note whose fundamental is weak
 // (a low string on a phone microphone) reads an octave high.
-const EQUAL_DIP_MARGIN = 0.004
-const EQUAL_DIP_RATIO = 1.2
+// 3x and 1.5x: a string still ringing under a new one makes slightly deeper dips there too, so it
+// takes more.
+const PARTIAL_SIGNS = [
+  { multiple: 2, margin: 0.006 },
+  { multiple: 3, margin: 0.05 },
+  { multiple: 1.5, margin: 0.05 },
+] as const
+const MULTIPLE_TOLERANCE = 0.03
 const MIN_PITCH_HZ = 65
 const MAX_PITCH_HZ = 2000
 
@@ -36,7 +45,19 @@ interface Dip {
 /** The dip's true bottom, which falls between samples: the vertex of a parabola through three. */
 function refineDip(lag: number, before: number, at: number, after: number): Dip {
   const shift = (before - after) / (2 * (before - 2 * at + after))
-  return { lag: lag + shift, depth: at - ((before - after) * shift) / 4 }
+  // A sound that starts inside the window bends the dip so sharply that the vertex can be below 0.
+  return { lag: lag + shift, depth: Math.max(0, at - ((before - after) * shift) / 4) }
+}
+
+/** Whether the dip comes from a strong partial, as a clearly deeper one at the note's lag shows. */
+function isPartial(dip: Dip, dips: readonly Dip[]): boolean {
+  return PARTIAL_SIGNS.some(({ multiple, margin }) =>
+    dips.some(
+      (other) =>
+        Math.abs(other.lag / (dip.lag * multiple) - 1) < MULTIPLE_TOLERANCE &&
+        dip.depth > other.depth * DEEPER_RATIO + margin,
+    ),
+  )
 }
 
 /** The pitch of the newest samples in the buffer, or null when they hold no clear one. */
@@ -80,11 +101,10 @@ export function detectPitchYIN(buffer: Float32Array, sampleRate: number): number
   }
   if (dips.length === 0) return null
 
-  // The sound repeats after one period, and just as well after two or three, so of the deepest
-  // dips the first is the note. A strong 2nd partial (brass, strings) makes an earlier dip at
-  // half the period, but a clearly shallower one.
-  const deepest = Math.min(...dips.map((dip) => dip.depth))
-  const limit = deepest * EQUAL_DIP_RATIO + EQUAL_DIP_MARGIN
-  const period = dips.find((dip) => dip.depth <= limit)!
+  // The sound repeats after one period, and just as well after two or three, so the first dip is
+  // the note, unless it is a partial's. The deepest dip never is, so there is always one to find.
+  // Don't look for the deepest instead: with another string still ringing that is a lag which
+  // happens to suit both, several periods long.
+  const period = dips.find((dip) => !isPartial(dip, dips))!
   return sampleRate / period.lag
 }

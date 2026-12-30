@@ -705,6 +705,43 @@ describe('useAudioAnalyzer with a microphone that sends nothing', () => {
     act(() => result.current.stop())
     expect(result.current.error).toBeNull()
   })
+
+  it('waits another four seconds after an interruption, and drops the message during one', async () => {
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => frames.run(0))
+    act(() => frames.run(4000))
+    expect(result.current.error).toBe('silent')
+
+    mockAudioContext.state = 'suspended'
+    await act(async () => frames.run(4100))
+    expect(result.current.error).toBeNull()
+
+    mockAudioContext.state = 'running'
+    act(() => frames.run(9000))
+    act(() => frames.run(12_999))
+    expect(result.current.error).toBeNull()
+    act(() => frames.run(13_000))
+    expect(result.current.error).toBe('silent')
+  })
+
+  it('does not count the time the tab was hidden', async () => {
+    const frames = queueFrames()
+    const { result } = renderHook(() => useAudioAnalyzer())
+    await act(async () => {
+      await result.current.start()
+    })
+    act(() => frames.run(0))
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    hidden.mockRestore()
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    act(() => frames.run(60_000))
+    expect(result.current.error).toBeNull()
+  })
 })
 
 describe('useAudioAnalyzer when the audio context is interrupted', () => {
